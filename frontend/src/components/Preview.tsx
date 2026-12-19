@@ -6,9 +6,13 @@ import { useKeepAwake } from '../hooks/useKeepAwake'
 import { usePlaybackReporter } from '../lyrics/usePlaybackReporter'
 import { useMic } from '../mic/useMic'
 import type { QueueItem } from '../queue/queue'
+import { postScore } from '../api/client'
+import type { ScoreResult } from '../api/types'
 import { pickPhrase } from '../scoring/phrases'
+import { useScoring } from '../scoring/useScoring'
 import { CornerQr } from './ConnectPhone'
 import { EndScreen } from './EndScreen'
+import { FeedbackBadge, ScoreFlow } from './ScoreScreens'
 import { LyricsView } from './LyricsView'
 import { MicControls } from './MicControls'
 
@@ -65,6 +69,8 @@ export function Preview({
   useKeepAwake(true)
   // Tela final do vídeo de karaokê (só vale para a música em que apareceu).
   const [ending, setEnding] = useState<{ videoId: string; message: string } | null>(null)
+  // Nota e ranking do fim de uma música separada (só com o microfone ligado).
+  const [scored, setScored] = useState<{ videoId: string; result: ScoreResult } | null>(null)
   const levels = useLevels(item.videoId)
   const { loudness, trims } = levels
   const mic = useMic({ targetDb: loudness?.voice_target_lufs ?? null, trimDb: trims.micDb })
@@ -87,6 +93,24 @@ export function Preview({
   const track = item.track
   const videoUrl = track?.video_url ?? null
   usePlayerGain(audioRef, playerGainDb, `${item.videoId}-${videoUrl ? 'video' : 'audio'}`)
+  const scoring = useScoring({
+    videoId: item.videoId,
+    mediaRef: audioRef,
+    enabled: !!track?.audio_url && !videoUrl,
+    micLive: mic.live,
+    readNote: mic.readNote,
+  })
+
+  function finishSong() {
+    const summary = scoring.summary()
+    if (summary?.score == null) return
+    const videoId = item.videoId
+    postScore(videoId, summary.score, item.participantId)
+      .then((result) => setScored({ videoId, result }))
+      .catch(() => {
+        // Backend fora: a nota não entra no ranking, e a tela final não aparece.
+      })
+  }
 
   if (!track || (!track.audio_url && !videoUrl)) return null
   return (
@@ -99,6 +123,12 @@ export function Preview({
     >
       {/* Em tela cheia, o QR Code fica sempre no canto para quem quiser escolher música. */}
       {fullscreen && <CornerQr className="absolute top-[2vh] right-[2vh] z-20" />}
+      {scoring.feedback && (
+        <FeedbackBadge key={scoring.feedback.id} label={scoring.feedback.label} />
+      )}
+      {scored?.videoId === item.videoId && (
+        <ScoreFlow result={scored.result} onClose={() => setScored(null)} />
+      )}
       {ending?.videoId === item.videoId && (
         <EndScreen
           participantId={item.participantId}
@@ -142,6 +172,8 @@ export function Preview({
               controls
               autoPlay
               src={track.audio_url ?? undefined}
+              onEnded={finishSong}
+              onPlay={() => setScored(null)}
               className="w-full"
             />
           )}

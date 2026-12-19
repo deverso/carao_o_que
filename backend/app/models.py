@@ -253,3 +253,44 @@ class KindUpdate(BaseModel):
     """Corrige a detecção: "video" (já é karaokê) ou "separate" (separar a voz)."""
 
     kind: str = Field(pattern="^(video|separate)$")
+
+
+class Melody(BaseModel):
+    """Melodia da voz original: nota MIDI fracionária por quadro (None = sem voz)."""
+
+    hop_ms: int
+    notes: list[float | None]
+
+
+class ScoreInput(BaseModel):
+    video_id: str = Field(pattern=r"^[A-Za-z0-9_-]{11}$")
+    score: int = Field(ge=0, le=100)
+    participant_id: str | None = None
+
+
+class ScoreEntry(BaseModel):
+    id: str
+    video_id: str
+    title: str
+    participant_id: str | None = None
+    score: int
+    created_at: float
+
+
+class RankingEntry(BaseModel):
+    """Melhor nota de cada participante (quem cantou sem perfil entra a cada vez)."""
+
+    position: int
+    entry_id: str
+    participant_id: str | None = None
+    name: str
+    photo_url: str | None = None
+    score: int
+    title: str
+
+
+class ScoreResult(BaseModel):
+    entry: ScoreEntry
+    # Posição de quem acabou de cantar no ranking.
+    position: int
+    ranking: list[RankingEntry]

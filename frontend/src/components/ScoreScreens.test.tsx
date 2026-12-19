@@ -1,0 +1,58 @@
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { RankingEntry, ScoreResult } from '../api/types'
+import { RankingScreen, ScoreFlow, SHOW_SCORE_MS } from './ScoreScreens'
+
+const row = (position: number, name: string, score: number, id = name): RankingEntry => ({
+  position,
+  entry_id: `e-${id}`,
+  participant_id: `p-${id}`,
+  name,
+  photo_url: null,
+  score,
+  title: 'Boate Azul',
+})
+
+const RANKING = [row(1, 'Ana', 95), row(2, 'Bia', 88), row(3, 'Caio', 80), row(4, 'Dani', 70)]
+
+function result(name: string, score: number): ScoreResult {
+  return {
+    entry: {
+      id: `e-${name}`,
+      video_id: 'v',
+      title: 'Boate Azul',
+      participant_id: `p-${name}`,
+      score,
+      created_at: 0,
+    },
+    position: RANKING.find((r) => r.name === name)!.position,
+    ranking: RANKING,
+  }
+}
+
+describe('telas de nota e ranking', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  it('mostra a nota e depois o pódio sozinho', () => {
+    render(<ScoreFlow result={result('Bia', 88)} onClose={() => {}} />)
+    expect(screen.getByRole('dialog', { name: 'Nota' })).toHaveTextContent('88')
+    act(() => vi.advanceTimersByTime(SHOW_SCORE_MS))
+    expect(screen.getByRole('dialog', { name: 'Ranking' })).toBeInTheDocument()
+  })
+
+  it('pódio com o top 3, quem ficou fora aparece embaixo', () => {
+    const onClose = vi.fn()
+    render(<RankingScreen result={result('Dani', 70)} onClose={onClose} />)
+    expect(screen.getByLabelText('1º lugar: Ana, 95 pontos')).toBeInTheDocument()
+    expect(screen.getByLabelText('3º lugar: Caio, 80 pontos')).toBeInTheDocument()
+    expect(screen.getByText(/ficou em/)).toHaveTextContent('Dani ficou em 4º com 70 pontos')
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar' }))
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  it('quem está no top 3 não aparece de novo embaixo', () => {
+    render(<RankingScreen result={result('Ana', 95)} onClose={() => {}} />)
+    expect(screen.queryByText(/ficou em/)).toBeNull()
+  })
+})

@@ -184,3 +184,35 @@ export interface TrackLoudness {
   source: 'instrumental' | 'video'
   ratio_source: 'original' | 'average' | 'default'
 }
+
+/** Melodia da voz original (GET /api/tracks/{id}/melody): nota MIDI por quadro, null sem voz. */
+export interface Melody {
+  hop_ms: number
+  notes: (number | null)[]
+}
+
+export interface ScoreEntry {
+  id: string
+  video_id: string
+  title: string
+  participant_id: string | null
+  score: number
+  created_at: number
+}
+
+/** Linha do ranking da sessão: a melhor nota de cada participante. */
+export interface RankingEntry {
+  position: number
+  entry_id: string
+  participant_id: string | null
+  name: string
+  photo_url: string | null
+  score: number
+  title: string
+}
+
+export interface ScoreResult {
+  entry: ScoreEntry
+  position: number
+  ranking: RankingEntry[]
+}

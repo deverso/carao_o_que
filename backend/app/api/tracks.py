@@ -11,6 +11,7 @@ from app.models import (
     Lyrics,
     LyricsOptions,
     LyricsUpdate,
+    Melody,
     ProcessRequest,
     TrackLoudness,
     TrackMetadata,
@@ -86,6 +87,18 @@ async def get_loudness(video_id: str, services: ServicesDep) -> TrackLoudness:
     if loudness is None:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "não foi possível medir o volume")
     return loudness
+
+
+@router.get("/{video_id}/melody", response_model=Melody)
+async def get_melody(video_id: str, services: ServicesDep) -> Melody:
+    """Melodia da voz original para a pontuação (extrai na primeira vez)."""
+    _check_id(video_id)
+    if not services.cache.is_ready(video_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "faixa ainda não está pronta")
+    melody = await services.melody.get(video_id)
+    if melody is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "esta faixa não tem voz para pontuar")
+    return melody
 
 
 @router.get("/{video_id}/cover")

@@ -1,4 +1,5 @@
 import { dbToGain, getAudioBus, type AudioBus } from '../audio/graph'
+import { detectNote } from '../scoring/pitch'
 import { presetById, type PresetId } from './settings'
 
 /**
@@ -158,6 +159,13 @@ export class MicEngine {
   private applyAuto(ramp: number) {
     const db = this.target === null || this.level === null ? 0 : autoGainDb(this.level, this.target)
     this.auto.gain.setTargetAtTime(dbToGain(db), this.ctx.currentTime, ramp)
+  }
+
+  /** Nota que a pessoa está cantando agora (MIDI), ou null em silêncio. */
+  readNote(): number | null {
+    if (!this.stream) return null
+    this.meter.getFloatTimeDomainData(this.meterData)
+    return detectNote(this.meterData, this.ctx.sampleRate)
   }
 
   /** Alvo de loudness da voz (LUFS ≈ dBFS RMS); null desliga o automático. */

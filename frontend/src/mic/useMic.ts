@@ -11,6 +11,8 @@ export interface MicControl {
   /** Ligado, mas esperando um clique na página para o navegador liberar o som. */
   waitingGesture: boolean
   error: string | null
+  /** Nota cantada agora (MIDI) para a pontuação; null sem microfone ou em silêncio. */
+  readNote: () => number | null
 }
 
 const GESTURES = ['pointerdown', 'keydown'] as const
@@ -128,5 +130,10 @@ export function useMic(
     [],
   )
 
-  return { settings, update, devices, live, waitingGesture, error }
+  const readNote = useCallback(
+    () => (live && !waitingGesture ? (engineRef.current?.readNote() ?? null) : null),
+    [live, waitingGesture],
+  )
+
+  return { settings, update, devices, live, waitingGesture, error, readNote }
 }

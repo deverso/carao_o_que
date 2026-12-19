@@ -2,12 +2,15 @@ import type {
   HealthResponse,
   Lyrics,
   LyricsOptions,
+  Melody,
   NetworkInfo,
   Participant,
   PlaybackReport,
   PlaybackState,
   QueueEntry,
   QueueResponse,
+  RankingEntry,
+  ScoreResult,
   SearchResponse,
   TrackKind,
   TrackLoudness,
@@ -184,4 +187,26 @@ export function updateParticipant(
 /** Ganho para nivelar a música e alvo da voz do microfone (mede na primeira vez). */
 export function getLoudness(videoId: string, signal?: AbortSignal): Promise<TrackLoudness> {
   return request<TrackLoudness>(`/api/tracks/${videoId}/loudness`, { signal })
+}
+
+/** Melodia da voz original para a pontuação (extrai na primeira vez; 404 em vídeo de karaokê). */
+export function getMelody(videoId: string, signal?: AbortSignal): Promise<Melody> {
+  return request<Melody>(`/api/tracks/${videoId}/melody`, { signal })
+}
+
+/** Registra a nota de quem cantou e devolve o ranking da sessão. */
+export function postScore(
+  videoId: string,
+  score: number,
+  participantId?: string | null,
+): Promise<ScoreResult> {
+  return request<ScoreResult>('/api/scores', {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ video_id: videoId, score, participant_id: participantId ?? null }),
+  })
+}
+
+export function getRanking(signal?: AbortSignal): Promise<RankingEntry[]> {
+  return request<RankingEntry[]>('/api/scores', { signal })
 }

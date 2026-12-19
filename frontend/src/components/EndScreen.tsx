@@ -32,7 +32,7 @@ export function EndScreen({
     <div
       role="dialog"
       aria-label="Fim da música"
-      className="k-in absolute inset-0 z-40 flex flex-col items-center justify-center gap-[3vh] bg-black/85 p-6 text-center"
+      className="k-in absolute inset-0 z-40 flex flex-col items-center justify-center gap-[3vh] bg-black/95 p-6 text-center"
     >
       {participant && (
         <div className="flex flex-col items-center gap-[1.5vh]">

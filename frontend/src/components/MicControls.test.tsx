@@ -29,6 +29,7 @@ function control(patch: Partial<MicControl> = {}): MicControl {
     live: false,
     waitingGesture: false,
     error: null,
+    readNote: () => null,
     ...patch,
   }
 }

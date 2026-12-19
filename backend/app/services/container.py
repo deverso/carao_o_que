@@ -9,9 +9,11 @@ from app.services.cache import TrackCache
 from app.services.jobs import JobManager
 from app.services.loudness import LoudnessService
 from app.services.lyrics import LrclibClient, LyricsService
+from app.services.melody import MelodyService
 from app.services.participants import ParticipantService
 from app.services.playback import PlaybackService
 from app.services.queue import QUEUE_FILE, QueueService
+from app.services.scores import SCORES_FILE, ScoreService
 from app.services.search import SearchService, YouTubeSearcher, YtDlpSearcher
 from app.services.separator import DemucsSeparator, Separator
 from app.services.vocal_activity import VocalActivityService
@@ -28,6 +30,8 @@ class Services:
     search: SearchService
     queue: QueueService
     participants: ParticipantService
+    melody: MelodyService
+    scores: ScoreService
     playback: PlaybackService
     loudness: LoudnessService
 
@@ -55,7 +59,10 @@ def build_services(
     jobs.on_ready.append(lyrics.auto_choose)  # escolhe a letra comparando com a voz
     loudness = LoudnessService(cache)
     jobs.on_ready.append(loudness.on_ready)  # mede o volume para nivelar as músicas
+    melody = MelodyService(cache, vocals.vocals)
+    jobs.on_ready.append(melody.on_ready)  # melodia da voz original, para a pontuação
     queue = QueueService(settings.cache_dir / QUEUE_FILE, jobs)
+    participants = ParticipantService(settings.resolved_participants_dir)
     return Services(
         settings=settings,
         cache=cache,
@@ -65,5 +72,7 @@ def build_services(
         queue=queue,
         playback=PlaybackService(),
         loudness=loudness,
-        participants=ParticipantService(settings.resolved_participants_dir),
+        participants=participants,
+        melody=melody,
+        scores=ScoreService(settings.cache_dir / SCORES_FILE, cache, participants),
     )

@@ -175,3 +175,15 @@ Registro de decisões relevantes. Mais recentes no fim.
 27. **Vídeo de karaokê termina sem nota.** Sem a voz original separada, não há com o que
     comparar. No fim do vídeo aparece uma tela com a foto e o nome de quem pediu a música
     (perfil do celular) e uma frase sorteada (`scoring/phrases.ts`), sem repetir a anterior.
+
+## 2026-12-19 — Pontuação
+
+28. **Nota comparando o microfone com a melodia da voz original.** Depois da separação o
+    backend extrai a melodia da voz do Demucs pelo YIN em numpy (`melody.json`, nota MIDI a
+    cada 20 ms; músicas antigas no primeiro play). O PC detecta a nota do microfone com o mesmo
+    método, 20 vezes por segundo. Dificuldade tolerante: afinação sem oitava (até 1 semitom
+    vale tudo e errar ainda dá 1/4 por cantar na hora), janela de -200 a +100 ms, ritmo pelas
+    pausas entre frases, e bônus de nota sustentada e combo (até +5 cada). Cada pausa de 600 ms
+    dá "Perfeito!", "Bom" ou "Quase" no topo. No fim, a nota de 0 a 100 e o pódio da noite
+    (`scores.json`, melhor nota de cada participante). Sem microfone ligado em pelo menos 20%
+    da voz, não há nota. A voz original passando pelo próprio detector tira 100.

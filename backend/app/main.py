@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
-from app.api import health, network, participants, playback, queue, search, tracks
+from app.api import health, network, participants, playback, queue, scores, search, tracks
 from app.config import Settings, get_settings
 from app.services.container import Services, build_services
 
@@ -33,6 +33,7 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
     app.include_router(queue.router)
     app.include_router(participants.router)
     app.include_router(playback.router)
+    app.include_router(scores.router)
     return app
 
 
