@@ -17,7 +17,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 
 def create_app(settings: Settings | None = None, services: Services | None = None) -> FastAPI:
     settings = settings or get_settings()
-    app = FastAPI(title="Karaokê Local", version=__version__)
+    app = FastAPI(title="Cara O Quê?", version=__version__)
     app.state.services = services or build_services(settings)
     app.add_middleware(
         CORSMiddleware,
