@@ -10,6 +10,7 @@ import type {
   QueueResponse,
   SearchResponse,
   TrackKind,
+  TrackLoudness,
   TrackStatus,
 } from './types'
 
@@ -178,4 +179,9 @@ export function updateParticipant(
     headers: JSON_HEADERS,
     body: JSON.stringify(changes),
   })
+}
+
+/** Ganho para nivelar a música e alvo da voz do microfone (mede na primeira vez). */
+export function getLoudness(videoId: string, signal?: AbortSignal): Promise<TrackLoudness> {
+  return request<TrackLoudness>(`/api/tracks/${videoId}/loudness`, { signal })
 }

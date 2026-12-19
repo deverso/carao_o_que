@@ -147,9 +147,20 @@ Registro de decisões relevantes. Mais recentes no fim.
     automático que pode ser desligado. Instrumental e microfone têm sliders separados. Tudo fica
     no `localStorage`. Interface de som, vários microfones e pontuação ficam para depois.
 
+## 2026-12-19 — Volume automático
+
+26. **Músicas a -16 LUFS e voz na proporção da gravação.** O preparo mede o loudness
+    (`loudnorm` do ffmpeg) do instrumental, da voz do Demucs ou do áudio do vídeo de karaokê
+    (`loudness.json`; músicas antigas são medidas no primeiro play). O player aplica o ganho
+    até -16 LUFS pelo Web Audio, sem passar de -1 dBTP; vídeo de karaokê só sobe até +6 dB.
+    O microfone tem um nível automático que mira o instrumental normalizado mais a proporção
+    voz/instrumental da gravação original (vídeos usam a média das outras músicas, ou -2 dB).
+    Um limitador na saída segura a soma. Os sliders viram ajuste fino em dB, salvo por música,
+    e "Volume automático" desliga tudo isso.
+
 ## 2026-12-19 — Perfil de quem entra pelo celular
 
-26. **Nome + selfie ao abrir o `/remote`.** Pedido uma vez e lembrado no aparelho
+27. **Nome + selfie ao abrir o `/remote`.** Pedido uma vez e lembrado no aparelho
     (`localStorage`, só o id e o nome); se o perfil sumiu do backend, pede de novo. A foto vem de
     `<input type="file" accept="image/*" capture="user">`, porque o app abre por http na rede
     local e o iPhone não libera `getUserMedia` fora de https. A imagem é reduzida no celular
@@ -158,4 +169,3 @@ Registro de decisões relevantes. Mais recentes no fim.
     em `data/participants/{id}/` (`profile.json` + `photo.*`), fora do cache de faixas e do Git.
     Ids aleatórios de 12 hex. A música posta na fila pelo celular guarda o `participant_id`
     (ignorado se o perfil não existe), pronto para mostrar quem canta e pontuar depois.
-

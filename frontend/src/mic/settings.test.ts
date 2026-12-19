@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { micConstraints } from './engine'
+import { autoGainDb, AUTO_MAX_DB, AUTO_MIN_DB, micConstraints } from './engine'
 import {
   DEFAULT_SETTINGS,
   loadSettings,
@@ -36,7 +36,7 @@ describe('configurações do microfone', () => {
       enabled: true,
       deviceId: 'usb',
       preset: 'stage' as const,
-      micVolume: 1.2,
+      autoLevel: false,
     }
     saveSettings(settings, storage)
     expect(loadSettings(storage)).toEqual(settings)
@@ -46,15 +46,12 @@ describe('configurações do microfone', () => {
     const bad = {
       enabled: 'sim',
       preset: 'xyz',
-      micVolume: 9,
-      instrumentalVolume: -1,
+      autoLevel: 'x',
       compressor: 1,
     }
-    expect(loadSettings(memoryStorage({ [SETTINGS_KEY]: JSON.stringify(bad) }))).toEqual({
-      ...DEFAULT_SETTINGS,
-      micVolume: 1.5,
-      instrumentalVolume: 0,
-    })
+    expect(loadSettings(memoryStorage({ [SETTINGS_KEY]: JSON.stringify(bad) }))).toEqual(
+      DEFAULT_SETTINGS,
+    )
     expect(loadSettings(memoryStorage({ [SETTINGS_KEY]: '{oops' }))).toEqual(DEFAULT_SETTINGS)
   })
 
@@ -74,5 +71,14 @@ describe('configurações do microfone', () => {
       autoGainControl: false,
     })
     expect((micConstraints('').audio as MediaTrackConstraints).deviceId).toBeUndefined()
+  })
+})
+
+describe('nível automático do microfone', () => {
+  it('leva a voz medida até o alvo, dentro dos limites', () => {
+    expect(autoGainDb(-30, -19)).toBe(11)
+    expect(autoGainDb(-10, -19)).toBe(-9)
+    expect(autoGainDb(-60, -19)).toBe(AUTO_MAX_DB)
+    expect(autoGainDb(0, -19)).toBe(AUTO_MIN_DB)
   })
 })

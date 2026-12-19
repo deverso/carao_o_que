@@ -67,10 +67,11 @@ export interface MicSettings {
   preset: PresetId
   /** Compressor automático: equilibra a voz (sussurro e grito ficam no mesmo nível). */
   compressor: boolean
-  /** Volume do microfone, 0 a 1.5 (acima de 1 dá um reforço). */
-  micVolume: number
-  /** Volume do instrumental ou do vídeo, 0 a 1. */
-  instrumentalVolume: number
+  /**
+   * Nivelamento automático: todas as músicas no mesmo volume e a voz na proporção da
+   * gravação original. Desligado, só valem os sliders.
+   */
+  autoLevel: boolean
 }
 
 export const DEFAULT_SETTINGS: MicSettings = {
@@ -78,16 +79,10 @@ export const DEFAULT_SETTINGS: MicSettings = {
   deviceId: '',
   preset: 'light',
   compressor: true,
-  micVolume: 1,
-  instrumentalVolume: 1,
+  autoLevel: true,
 }
 
 export const SETTINGS_KEY = 'cara-o-que:mic'
-
-const clamp = (value: unknown, min: number, max: number, fallback: number) =>
-  typeof value === 'number' && Number.isFinite(value)
-    ? Math.min(max, Math.max(min, value))
-    : fallback
 
 /** Lê as configurações guardadas neste navegador, aceitando só valores válidos. */
 export function loadSettings(storage: Storage = localStorage): MicSettings {
@@ -103,8 +98,7 @@ export function loadSettings(storage: Storage = localStorage): MicSettings {
     deviceId: typeof raw.deviceId === 'string' ? raw.deviceId : d.deviceId,
     preset: PRESETS.some((p) => p.id === raw.preset) ? (raw.preset as PresetId) : d.preset,
     compressor: typeof raw.compressor === 'boolean' ? raw.compressor : d.compressor,
-    micVolume: clamp(raw.micVolume, 0, 1.5, d.micVolume),
-    instrumentalVolume: clamp(raw.instrumentalVolume, 0, 1, d.instrumentalVolume),
+    autoLevel: typeof raw.autoLevel === 'boolean' ? raw.autoLevel : d.autoLevel,
   }
 }
 

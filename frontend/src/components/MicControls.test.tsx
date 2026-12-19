@@ -1,8 +1,25 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import type { TrackLoudness } from '../api/types'
+import type { Levels } from '../audio/useLevels'
 import { DEFAULT_SETTINGS } from '../mic/settings'
 import type { MicControl } from '../mic/useMic'
+import { formatDb } from '../audio/trims'
 import { MicControls } from './MicControls'
+
+const LOUDNESS: TrackLoudness = {
+  target_lufs: -16,
+  measured_lufs: -10,
+  gain_db: -6,
+  voice_ratio_db: -3,
+  voice_target_lufs: -19,
+  source: 'instrumental',
+  ratio_source: 'original',
+}
+
+function levels(patch: Partial<Levels> = {}): Levels {
+  return { loudness: LOUDNESS, trims: { instrumentalDb: 0, micDb: 0 }, setTrims: vi.fn(), ...patch }
+}
 
 function control(patch: Partial<MicControl> = {}): MicControl {
   return {
@@ -19,7 +36,8 @@ function control(patch: Partial<MicControl> = {}): MicControl {
 describe('MicControls', () => {
   it('liga o microfone, troca o efeito e ajusta os volumes separados', () => {
     const mic = control()
-    render(<MicControls mic={mic} />)
+    const lv = levels()
+    render(<MicControls mic={mic} levels={lv} />)
     fireEvent.click(screen.getByRole('button', { name: 'Ligar microfone' }))
     expect(mic.update).toHaveBeenCalledWith({ enabled: true })
 
@@ -29,13 +47,35 @@ describe('MicControls', () => {
     fireEvent.click(screen.getByLabelText('Volume da voz automático'))
     expect(mic.update).toHaveBeenCalledWith({ compressor: false })
 
-    fireEvent.change(screen.getByLabelText(/Instrumental/), { target: { value: '0.4' } })
-    expect(mic.update).toHaveBeenCalledWith({ instrumentalVolume: 0.4 })
-    fireEvent.change(screen.getByLabelText(/Microfone/), { target: { value: '1.2' } })
-    expect(mic.update).toHaveBeenCalledWith({ micVolume: 1.2 })
+    fireEvent.change(screen.getByLabelText(/Instrumental/), { target: { value: '-3' } })
+    expect(lv.setTrims).toHaveBeenCalledWith({ instrumentalDb: -3 })
+    fireEvent.change(screen.getByLabelText(/Microfone/), { target: { value: '4.5' } })
+    expect(lv.setTrims).toHaveBeenCalledWith({ micDb: 4.5 })
+
+    fireEvent.click(screen.getByLabelText('Volume automático'))
+    expect(mic.update).toHaveBeenCalledWith({ autoLevel: false })
+    expect(
+      screen.getByText(/nivelada \(−6 dB\), voz na proporção da gravação original/),
+    ).toBeInTheDocument()
+  })
+
+  it('vídeo de karaokê usa a proporção média', () => {
+    const lv = levels({
+      loudness: { ...LOUDNESS, source: 'video', gain_db: 2.5, ratio_source: 'average' },
+    })
+    render(<MicControls mic={control()} levels={lv} />)
+    expect(screen.getByText(/Vídeo nivelado|Vídeo nivelada/)).toBeInTheDocument()
+    expect(screen.getByText(/proporção média das outras músicas/)).toBeInTheDocument()
+  })
+
+  it('formata os ajustes em dB', () => {
+    expect(formatDb(0)).toBe('0 dB')
+    expect(formatDb(3)).toBe('+3 dB')
+    expect(formatDb(-4.5)).toBe('−4,5 dB')
   })
 
   it('lista os microfones para escolher o USB', () => {
+    const lv = levels()
     const mic = control({
       settings: { ...DEFAULT_SETTINGS, enabled: true },
       live: true,
@@ -49,7 +89,7 @@ describe('MicControls', () => {
         { deviceId: 'usb1', kind: 'audioinput', label: 'Mic USB', groupId: '' } as MediaDeviceInfo,
       ],
     })
-    render(<MicControls mic={mic} />)
+    render(<MicControls mic={mic} levels={lv} />)
     expect(screen.getByText('Microfone ao vivo')).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Aparelho'), { target: { value: 'usb1' } })
     expect(mic.update).toHaveBeenCalledWith({ deviceId: 'usb1' })
@@ -62,6 +102,7 @@ describe('MicControls', () => {
           settings: { ...DEFAULT_SETTINGS, enabled: true },
           error: 'Microfone não encontrado.',
         })}
+        levels={levels()}
       />,
     )
     expect(screen.getByRole('alert')).toHaveTextContent('Microfone não encontrado.')

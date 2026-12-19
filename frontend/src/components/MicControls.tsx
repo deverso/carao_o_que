@@ -1,37 +1,57 @@
+import { formatDb, TRIM_LIMIT_DB } from '../audio/trims'
+import type { Levels } from '../audio/useLevels'
 import type { MicControl } from '../mic/useMic'
 import { PRESETS, type PresetId } from '../mic/settings'
 
-function Slider({
+/** Ajuste fino em dB sobre o automático; duplo clique volta para 0. */
+function TrimSlider({
   label,
   value,
-  max,
   onChange,
 }: {
   label: string
   value: number
-  max: number
   onChange: (value: number) => void
 }) {
   return (
-    <label className="flex items-center gap-2 text-sm text-neutral-300">
+    <label
+      className="flex items-center gap-2 text-sm text-neutral-300"
+      title="Ajuste só desta música. Duplo clique volta para 0."
+    >
       <span className="w-24 shrink-0">{label}</span>
       <input
         type="range"
-        min={0}
-        max={max}
-        step={0.01}
+        min={-TRIM_LIMIT_DB}
+        max={TRIM_LIMIT_DB}
+        step={0.5}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
+        onDoubleClick={() => onChange(0)}
         className="w-32 accent-pink-400"
       />
-      <span className="w-10 text-right tabular-nums">{Math.round(value * 100)}%</span>
+      <span className="w-14 text-right tabular-nums">{formatDb(value)}</span>
     </label>
   )
 }
 
+function levelNote(levels: Levels, autoLevel: boolean): string {
+  if (!autoLevel) return 'Volume automático desligado: valem só os ajustes.'
+  const l = levels.loudness
+  if (!l) return 'Medindo o volume da música…'
+  const voice =
+    l.ratio_source === 'original'
+      ? 'voz na proporção da gravação original'
+      : l.ratio_source === 'average'
+        ? 'voz na proporção média das outras músicas'
+        : 'voz na proporção padrão'
+  const what = l.source === 'video' ? 'Vídeo' : 'Música'
+  return `${what} nivelada (${formatDb(l.gain_db)}), ${voice}. Os sliders ajustam só esta música.`
+}
+
 /** Controles do microfone e dos volumes, na barra do player. */
-export function MicControls({ mic }: { mic: MicControl }) {
+export function MicControls({ mic, levels }: { mic: MicControl; levels: Levels }) {
   const { settings, update, devices, live, waitingGesture, error } = mic
+  const { trims, setTrims } = levels
   const status = !settings.enabled
     ? null
     : error
@@ -102,19 +122,30 @@ export function MicControls({ mic }: { mic: MicControl }) {
         </label>
       </div>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <Slider
+        <label
+          className="flex items-center gap-2 text-sm text-neutral-300"
+          title="Deixa todas as músicas no mesmo volume e a voz na proporção da gravação"
+        >
+          <input
+            type="checkbox"
+            checked={settings.autoLevel}
+            onChange={(e) => update({ autoLevel: e.target.checked })}
+            className="accent-pink-400"
+          />
+          Volume automático
+        </label>
+        <TrimSlider
           label="Instrumental"
-          value={settings.instrumentalVolume}
-          max={1}
-          onChange={(v) => update({ instrumentalVolume: v })}
+          value={trims.instrumentalDb}
+          onChange={(v) => setTrims({ instrumentalDb: v })}
         />
-        <Slider
+        <TrimSlider
           label="Microfone"
-          value={settings.micVolume}
-          max={1.5}
-          onChange={(v) => update({ micVolume: v })}
+          value={trims.micDb}
+          onChange={(v) => setTrims({ micDb: v })}
         />
       </div>
+      <p className="text-xs text-neutral-500">{levelNote(levels, settings.autoLevel)}</p>
       {status && <p className="text-xs text-neutral-400">{status}</p>}
       {error && (
         <p role="alert" className="text-xs text-red-300">

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from enum import Enum
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -40,6 +41,22 @@ class TrackStatus(BaseModel):
     cover_url: str | None = None
     # Vídeo de karaokê pronto (kind "video"): o player toca ele no lugar do instrumental.
     video_url: str | None = None
+
+
+class TrackLoudness(BaseModel):
+    """Nivelamento automático: ganho do player e alvo da voz do microfone."""
+
+    target_lufs: float
+    measured_lufs: float | None = None
+    # Ganho a aplicar no instrumental (ou no vídeo de karaokê), em dB.
+    gain_db: float
+    # Voz original em relação ao instrumental, em dB (negativo = voz mais baixa).
+    voice_ratio_db: float
+    # Loudness que a voz do microfone deve ter na saída (LUFS ≈ dBFS RMS).
+    voice_target_lufs: float
+    source: Literal["instrumental", "video"]
+    # De onde veio a proporção: voz original desta música, média das outras ou padrão.
+    ratio_source: Literal["original", "average", "default"]
 
 
 class ProcessRequest(BaseModel):

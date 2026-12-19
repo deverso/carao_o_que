@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { usePlayerGain } from '../audio/usePlayerGain'
+import { useLevels } from '../audio/useLevels'
 import { useActivity } from '../hooks/useActivity'
 import { useKeepAwake } from '../hooks/useKeepAwake'
 import { usePlaybackReporter } from '../lyrics/usePlaybackReporter'
@@ -14,19 +16,17 @@ function KaraokeVideo({
   src,
   fullscreen,
   controls,
-  volume,
+  gainDb,
 }: {
   videoId: string
   src: string
   fullscreen: boolean
   controls: boolean
-  volume: number
+  gainDb: number
 }) {
   const videoRef = useRef<HTMLVideoElement>(null)
   usePlaybackReporter(videoRef, videoId, 0)
-  useEffect(() => {
-    if (videoRef.current) videoRef.current.volume = volume
-  }, [volume, videoId])
+  usePlayerGain(videoRef, gainDb, videoId)
   return (
     <video
       ref={videoRef}
@@ -55,8 +55,12 @@ export function Preview({
   const active = useActivity(fullscreen)
   // Com o player aberto, o PC não entra em descanso de tela.
   useKeepAwake(true)
-  const mic = useMic()
-  const instrumentalVolume = mic.settings.instrumentalVolume
+  const levels = useLevels(item.videoId)
+  const { loudness, trims } = levels
+  const mic = useMic({ targetDb: loudness?.voice_target_lufs ?? null, trimDb: trims.micDb })
+  // Volume do player: nível automático da música + ajuste fino dela.
+  const playerGainDb =
+    (mic.settings.autoLevel && loudness ? loudness.gain_db : 0) + trims.instrumentalDb
   const showControls = !fullscreen || active || hovering
 
   useEffect(() => {
@@ -72,11 +76,7 @@ export function Preview({
 
   const track = item.track
   const videoUrl = track?.video_url ?? null
-
-  // O slider "Instrumental" controla o volume do player (áudio separado ou vídeo).
-  useEffect(() => {
-    if (audioRef.current) audioRef.current.volume = instrumentalVolume
-  }, [instrumentalVolume, item.videoId, videoUrl])
+  usePlayerGain(audioRef, playerGainDb, `${item.videoId}-${videoUrl ? 'video' : 'audio'}`)
 
   if (!track || (!track.audio_url && !videoUrl)) return null
   return (
@@ -128,7 +128,7 @@ export function Preview({
               className="w-full"
             />
           )}
-          <MicControls mic={mic} />
+          <MicControls mic={mic} levels={levels} />
         </div>
         {videoUrl ? (
           <div className={fullscreen ? 'absolute inset-0' : ''}>
@@ -137,7 +137,7 @@ export function Preview({
               src={videoUrl}
               fullscreen={fullscreen}
               controls={showControls}
-              volume={instrumentalVolume}
+              gainDb={playerGainDb}
             />
           </div>
         ) : (
