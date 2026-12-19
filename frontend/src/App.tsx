@@ -10,14 +10,13 @@ export default function App() {
   const queue = useQueue()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const selected = queue.items.find((item) => item.videoId === selectedId) ?? null
-  // Lista de letras aberta (abre sozinha ao adicionar uma música).
+  // Lista de letras aberta (só quando a pessoa clica em "Letra" para trocar).
   const [lyricsOpenId, setLyricsOpenId] = useState<string | null>(null)
   // Muda quando a letra é trocada, para o player recarregar a letra.
   const [lyricsRevision, setLyricsRevision] = useState(0)
 
   async function add(url: string) {
-    const videoId = await queue.add(url)
-    setLyricsOpenId(videoId)
+    await queue.add(url)
   }
 
   function remove(videoId: string) {

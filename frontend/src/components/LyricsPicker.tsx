@@ -10,6 +10,14 @@ interface Props {
   onChosen: () => void
 }
 
+/** Quanto a letra bate com a voz da música, pela nota do alinhador. */
+function matchLabel(score: number | null | undefined): string | null {
+  if (score == null) return null
+  if (score >= -2.5) return 'bate com a voz'
+  if (score >= -5) return 'bate em parte'
+  return 'não bate com a voz'
+}
+
 /** Lista as letras do LRCLIB para a música, com destaque para as que batem com a duração. */
 export function LyricsPicker({ videoId, ready, onChosen }: Props) {
   const [data, setData] = useState<LyricsOptions | null>(null)
@@ -96,6 +104,7 @@ export function LyricsPicker({ videoId, ready, onChosen }: Props) {
                     ` (${option.delta_s === 0 ? 'igual' : `±${option.delta_s} s`})`}
                   {' · '}
                   {option.synced ? 'sincronizada' : 'só texto'}
+                  {matchLabel(option.match_score) && ` · ${matchLabel(option.match_score)}`}
                 </p>
                 {option.preview && (
                   <p className="truncate text-neutral-500" title={option.preview}>

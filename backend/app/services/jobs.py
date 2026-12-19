@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import threading
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
 from app.config import Settings
@@ -101,6 +102,9 @@ class JobManager:
         self._tasks: dict[str, asyncio.Task[None]] = {}
         # Uma faixa por vez: Demucs ocupa toda a GPU/CPU.
         self._worker_lock = asyncio.Lock()
+        # Chamados (em segundo plano) quando uma faixa fica pronta, ex.: escolher a letra.
+        self.on_ready: list[Callable[[str, TrackMetadata], Awaitable[None]]] = []
+        self._background: set[asyncio.Task[None]] = set()
 
     def status(self, video_id: str) -> TrackStatus | None:
         meta = self.cache.load(video_id)
@@ -153,6 +157,22 @@ class JobManager:
             except Exception as exc:  # noqa: BLE001 - erro vira estado visível na API
                 log.exception("job %s falhou", job.video_id)
                 job.fail(str(exc) or exc.__class__.__name__)
+                return
+        # Fora da trava: a próxima separação já pode começar.
+        if job.metadata is not None:
+            for hook in self.on_ready:
+                task = asyncio.create_task(self._safe(hook, job.video_id, job.metadata))
+                self._background.add(task)
+                task.add_done_callback(self._background.discard)
+
+    @staticmethod
+    async def _safe(
+        hook: Callable[[str, TrackMetadata], Awaitable[None]], video_id: str, meta: TrackMetadata
+    ) -> None:
+        try:
+            await hook(video_id, meta)
+        except Exception:  # noqa: BLE001 - extra opcional, não derruba a faixa
+            log.exception("%s: tarefa pós-preparo falhou", video_id)
 
     def _pipeline(self, job: Job) -> None:
         video_id = job.video_id

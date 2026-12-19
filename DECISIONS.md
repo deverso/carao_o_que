@@ -117,3 +117,14 @@ Registro de decisões relevantes. Mais recentes no fim.
     música da fila que não estava pronta é reenviada para o preparo. A fila antiga do
     localStorage é levada para o backend uma vez e apagada.
 
+
+## 2026-12-19 — Letra escolhida pela voz
+
+23. **A letra é escolhida comparando as candidatas com a voz.** Logo depois da separação, em
+    segundo plano, as até 3 letras sincronizadas do LRCLIB de duração mais próxima são alinhadas
+    com o MMS em 8 trechos espalhados (cada uma com o seu offset automático). A nota é a mediana
+    do log-prob médio por caractere; fica a maior. Rápido porque só alinha os trechos, e o
+    alinhamento completo da escolhida já começa em seguida. A lista não abre mais sozinha: é
+    só para trocar ("Trocar letra"), e a troca da pessoa (`chosen_by: "user"`) nunca é
+    desfeita. Sem o alinhador instalado, continua a escolha pela duração. A caixa de debug do
+    LRCLIB foi removida.

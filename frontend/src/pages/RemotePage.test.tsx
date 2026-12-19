@@ -282,7 +282,7 @@ describe('RemotePage — letra', () => {
     }, queue)
     renderPage()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Escolher letra' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Trocar letra' }))
     expect(await screen.findByText('Melhor escolha')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Usar esta' }))
 
@@ -291,7 +291,7 @@ describe('RemotePage — letra', () => {
       `/api/tracks/${id}/lyrics/lrclib/7`,
       expect.objectContaining({ method: 'PUT' }),
     )
-    expect(screen.getByRole('button', { name: 'Escolher letra' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Trocar letra' })).toHaveAttribute(
       'aria-expanded',
       'false',
     )

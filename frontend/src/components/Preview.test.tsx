@@ -5,9 +5,6 @@ import type { QueueItem } from '../queue/queue'
 import { json, stubFetch } from '../test/api'
 import { Preview } from './Preview'
 
-// A caixa de debug (temporária) não interessa aqui.
-vi.mock('../debug/LyricsDebug', () => ({ LyricsDebug: () => null }))
-
 const ID = 'dQw4w9WgXcQ'
 
 const item: QueueItem = {

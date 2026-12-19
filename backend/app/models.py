@@ -113,12 +113,17 @@ class LyricsSourceInfo(BaseModel):
     album_name: str | None = None
     duration_s: float | None = None
     synced: bool = False
+    # Quem escolheu: "auto" (comparando com a voz) ou "user" (troca manual na lista).
+    chosen_by: str | None = None
+    # Nota da comparação com a voz (log-prob médio do MMS; 0 é o máximo, ~-1 a -3 é bom).
+    match_score: float | None = None
 
 
 class LyricsOption(LyricsSourceInfo):
     preview: str | None = None  # primeiras linhas, para reconhecer a versão
     delta_s: float | None = None  # diferença de duração para o vídeo
-    best: bool = False  # sincronizada e com duração batendo com o vídeo
+    # A que mais bate com a voz (ou, sem essa comparação, sincronizada e com duração batendo).
+    best: bool = False
     selected: bool = False
 
 

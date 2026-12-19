@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { LyricsDebug } from '../debug/LyricsDebug'
 import { useActivity } from '../hooks/useActivity'
 import type { QueueItem } from '../queue/queue'
 import { LyricsView } from './LyricsView'
@@ -14,7 +13,6 @@ export function Preview({
 }) {
   const sectionRef = useRef<HTMLElement>(null)
   const audioRef = useRef<HTMLAudioElement>(null)
-  const [lyricsVersion, setLyricsVersion] = useState(0)
   const [fullscreen, setFullscreen] = useState(false)
   // Mouse em cima da barra: não esconde enquanto a pessoa mexe nos controles.
   const [hovering, setHovering] = useState(false)
@@ -82,17 +80,13 @@ export function Preview({
         </div>
         <div className={fullscreen ? 'min-h-0 flex-1' : ''}>
           <LyricsView
-            key={`${item.videoId}-${lyricsVersion}-${lyricsRevision}`}
+            key={`${item.videoId}-${lyricsRevision}`}
             videoId={item.videoId}
             audioRef={audioRef}
             fullscreen={fullscreen}
             toolbarVisible={showControls}
           />
         </div>
-        {/* DEBUG TEMPORÁRIO (fica fora da tela cheia) */}
-        {!fullscreen && (
-          <LyricsDebug videoId={item.videoId} onChanged={() => setLyricsVersion((v) => v + 1)} />
-        )}
       </div>
     </section>
   )

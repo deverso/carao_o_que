@@ -109,3 +109,18 @@ async def test_too_long_video_is_rejected(services, downloader):
     assert status.status == JobStatus.error
     assert "muito longo" in status.error
     assert downloader.download_calls == 0
+
+
+async def test_ready_hooks_run_in_background(services):
+    called = asyncio.Event()
+    seen = []
+
+    async def hook(video_id, meta):
+        seen.append((video_id, meta.video_id))
+        called.set()
+
+    services.jobs.on_ready.append(hook)
+    services.jobs.submit(URL)
+    await services.jobs.wait(VIDEO_ID)
+    await asyncio.wait_for(called.wait(), 2)
+    assert seen == [(VIDEO_ID, VIDEO_ID)]

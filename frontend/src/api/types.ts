@@ -106,8 +106,10 @@ export interface LyricsOption {
   preview: string | null
   /** Diferença de duração para o vídeo, em segundos. */
   delta_s: number | null
-  /** Sincronizada e com duração batendo com o vídeo. */
+  /** A que mais bate com a voz (ou, sem essa comparação, a de duração mais próxima). */
   best: boolean
+  /** Nota da comparação com a voz (0 é o máximo; perto de -1 a -3 é bom). */
+  match_score?: number | null
   selected: boolean
 }
 

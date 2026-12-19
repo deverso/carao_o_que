@@ -48,6 +48,7 @@ def build_services(
     search = SearchService(
         cache, searcher or YtDlpSearcher(), max_duration_s=settings.max_duration_s
     )
+    jobs.on_ready.append(lyrics.auto_choose)  # escolhe a letra comparando com a voz
     queue = QueueService(settings.cache_dir / QUEUE_FILE, jobs)
     return Services(
         settings=settings,

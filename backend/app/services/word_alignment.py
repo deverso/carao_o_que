@@ -160,10 +160,18 @@ class LineSpec:
     next_start_ms: int | None
 
 
-def align_line(
+@dataclass
+class _Window:
+    words: list[str]
+    tokens: list[list[int]]
+    win_start: int  # escala do áudio
+    path: np.ndarray
+    score: float  # média do log-prob por frame de caractere (0 = perfeito)
+
+
+def _align_window(
     samples: np.ndarray, line: LineSpec, offset_ms: int, aligner: Aligner, floor_ms: int = 0
-) -> list[TimedWord] | None:
-    """Alinha uma linha numa janela do áudio. Tempos devolvidos na escala do LRC."""
+) -> _Window | None:
     words = line.text.split()
     tokens = [tokenize_word(w, aligner.vocab) for w in words]
     targets = [tok for word in tokens for tok in word]
@@ -180,9 +188,33 @@ def align_line(
     path = ctc_viterbi(lp, targets, aligner.blank)
     if path is None:
         return None
-
     frame_tokens = np.nonzero(path >= 0)[0]
     score = float(np.mean(lp[frame_tokens, np.array(targets)[path[frame_tokens]]]))
+    return _Window(words, tokens, win_start, path, score)
+
+
+def line_score(
+    samples: np.ndarray, line: LineSpec, offset_ms: int, aligner: Aligner
+) -> float | None:
+    """Quanto o texto da linha bate com a voz na janela esperada (log-prob médio, 0 é o máximo)."""
+    window = _align_window(samples, line, offset_ms, aligner)
+    return window.score if window else None
+
+
+def align_line(
+    samples: np.ndarray, line: LineSpec, offset_ms: int, aligner: Aligner, floor_ms: int = 0
+) -> list[TimedWord] | None:
+    """Alinha uma linha numa janela do áudio. Tempos devolvidos na escala do LRC."""
+    window = _align_window(samples, line, offset_ms, aligner, floor_ms)
+    if window is None:
+        return None
+    words, tokens, win_start, path, score = (
+        window.words,
+        window.tokens,
+        window.win_start,
+        window.path,
+        window.score,
+    )
     if score < MIN_MEAN_LOGPROB:
         log.info("linha %r: alinhamento fraco (%.2f), usando estimativa", line.text, score)
         return None
@@ -255,6 +287,34 @@ def align_full(
         cursor += count
         result.append(timed if score >= MIN_MEAN_LOGPROB else None)
     return result
+
+
+# Quantos trechos de cada letra candidata são alinhados para dar a nota.
+MATCH_SAMPLES = 8
+# Nota de um trecho que nem alinhou (texto sem nada a ver com a janela).
+MATCH_FAIL_SCORE = -20.0
+
+
+def match_score(
+    samples: np.ndarray,
+    lines: list[LineSpec],
+    offset_ms: int,
+    aligner: Aligner,
+    count: int = MATCH_SAMPLES,
+) -> float:
+    """Mediana das notas de `count` linhas espalhadas pela letra (0 é o máximo).
+
+    Letra certa e no tempo certo dá perto de 0 (tipicamente -1 a -3); outra versão, outra
+    música ou outro tempo dá bem menos, porque o texto não aparece na janela esperada."""
+    usable = [ln for ln in lines if any(c.isalpha() for c in ln.text)]
+    if not usable:
+        return MATCH_FAIL_SCORE
+    if len(usable) > count:
+        step = (len(usable) - 1) / (count - 1)
+        usable = [usable[round(i * step)] for i in range(count)]
+    scores = [line_score(samples, ln, offset_ms, aligner) for ln in usable]
+    values = [MATCH_FAIL_SCORE if s is None else max(s, MATCH_FAIL_SCORE) for s in scores]
+    return round(float(np.median(values)), 3)
 
 
 def lyrics_key(lines: list[LineSpec], offset_ms: int) -> str:
@@ -344,6 +404,23 @@ class WordAlignmentService:
             self._failed[job] = str(exc)
         finally:
             self._running.discard(job)
+
+    def score_candidates(
+        self, video_id: str, candidates: dict[int, tuple[list[LineSpec], int]]
+    ) -> dict[int, float]:
+        """Nota de cada letra candidata ({id: (linhas, offset)}) contra a voz desta faixa.
+
+        Alinha só alguns trechos espalhados de cada letra (rápido) e usa a mediana."""
+        with self._lock:
+            if self._aligner is None:
+                self._aligner = self.aligner_factory()
+            samples = self.vocals_loader(video_id)
+            if samples is None:
+                return {}
+            return {
+                cid: match_score(samples, lines, offset, self._aligner)
+                for cid, (lines, offset) in candidates.items()
+            }
 
     @staticmethod
     def align(

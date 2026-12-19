@@ -65,7 +65,7 @@ export default function RemotePage({ debounceMs = 350, pollMs = 1500 }: Props) {
   const [failed, setFailed] = useState<FailedAdd[]>([])
   // Títulos vistos na busca, para mostrar algo enquanto o backend lê os metadados.
   const [titles, setTitles] = useState<Record<string, string>>({})
-  // Música com a lista de letras aberta (abre sozinha ao adicionar, fecha ao escolher).
+  // Música com a lista de letras aberta (só quando a pessoa pede para trocar; fecha ao escolher).
   const [lyricsOpenId, setLyricsOpenId] = useState<string | null>(null)
   const [mode, setMode] = useState<Mode>('choose')
 
@@ -104,7 +104,6 @@ export default function RemotePage({ debounceMs = 350, pollMs = 1500 }: Props) {
     setSending((set) => new Set(set).add(id))
     queue
       .add(watchUrl(id))
-      .then(() => setLyricsOpenId(id))
       .catch((error: unknown) => {
         const message = error instanceof Error ? error.message : String(error)
         setFailed((list) => [...list, { result, message }])
@@ -326,7 +325,7 @@ export default function RemotePage({ debounceMs = 350, pollMs = 1500 }: Props) {
                           }
                           className="mt-2 rounded-full border border-neutral-600 px-3 py-1 text-xs"
                         >
-                          {lyricsOpenId === item.videoId ? 'Fechar letras' : 'Escolher letra'}
+                          {lyricsOpenId === item.videoId ? 'Fechar letras' : 'Trocar letra'}
                         </button>
                       )}
                       {lyricsOpenId === item.videoId && !failedPrep && (

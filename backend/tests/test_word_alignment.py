@@ -186,3 +186,18 @@ async def test_plain_lyrics_become_synced_after_alignment(tmp_path):
     assert again.synced
     assert [line.time_ms for line in again.lines] == [2_700, 2_700, 8_700]
     assert [w.start_ms for w in again.lines[0].words] == [3_000, 3_300]
+
+
+def test_match_score_prefers_the_lyrics_that_are_sung():
+    from app.services.word_alignment import match_score
+
+    sung = [(1000, "hello"), (3000, "world"), (5000, "again")]
+    samples = render(sung, 8000)
+    right = [LineSpec(w, t, t + 2000) for t, w in sung]
+    wrong = [
+        LineSpec(w, t, t + 2000) for t, w in [(1000, "pizza"), (3000, "zebra"), (5000, "quiz")]
+    ]
+    good = match_score(samples, right, 0, FakeAligner())
+    bad = match_score(samples, wrong, 0, FakeAligner())
+    assert good > -1
+    assert bad < good - 3

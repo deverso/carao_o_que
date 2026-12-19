@@ -70,6 +70,12 @@ def empty_lyrics(video_id: str) -> Lyrics:
     return Lyrics(video_id=video_id, source=LyricsSource.none, synced=False, lines=[])
 
 
+# Resultado da comparação das letras candidatas com a voz (escolha automática).
+MATCH_FILE = "lyrics_match.json"
+MATCH_VERSION = 1
+# Quantas letras sincronizadas (as de duração mais próxima) entram na comparação.
+MATCH_CANDIDATES = 3
+
 # Até quantos segundos de diferença para o vídeo uma letra conta como "Melhor escolha".
 BEST_DELTA_S = 5.0
 # Quantas letras mostrar na escolha (as melhores; a que está em uso sempre aparece).
@@ -325,6 +331,83 @@ class LyricsService:
         self.cache.write_json(video_id, LYRICS_FILE, lyrics.model_dump(mode="json"))
         return lyrics
 
+    def _chosen_by_person(self, video_id: str) -> bool:
+        cached = self._load_cached(video_id)
+        if cached is None:
+            return False
+        if cached.source == LyricsSource.manual:
+            return True
+        return bool(cached.source_info and cached.source_info.chosen_by == "user")
+
+    async def auto_choose(self, video_id: str, meta: TrackMetadata) -> None:
+        """Logo depois da separação: compara com a voz (MMS) as letras sincronizadas de
+        duração mais próxima e fica com a que mais bate. Uma troca feita pela pessoa vence.
+
+        Sem o alinhador instalado não faz nada: a letra continua sendo escolhida pela duração
+        quando alguém pedir."""
+        if self.alignment is None or not self.alignment.enabled or self.vocals is None:
+            return
+        if self._chosen_by_person(video_id):
+            return
+        artist, title = guess_artist_title(meta)
+        try:
+            ranked = self.client.rank(await self.client.search(artist, title), meta.duration_s)
+        except httpx.HTTPError as exc:
+            log.warning("%s: LRCLIB indisponível para a escolha automática: %s", video_id, exc)
+            return
+        records: dict[int, dict[str, Any]] = {}
+        for record in ranked:
+            rid = record.get("id")
+            if record.get("syncedLyrics") and rid is not None and rid not in records:
+                records[rid] = record
+            if len(records) == MATCH_CANDIDATES:
+                break
+        if not records:
+            return
+        segments = await asyncio.to_thread(self.vocals.segments, video_id)
+        if not segments:
+            return
+
+        candidates: dict[int, tuple[list[LineSpec], int]] = {}
+        for rid, record in records.items():
+            parsed = parse_lyrics(record["syncedLyrics"], "lrc")
+            timed = [ln for ln in parsed.lines if ln.time_ms is not None]
+            specs = [
+                LineSpec(ln.text, ln.time_ms, timed[i + 1].time_ms if i + 1 < len(timed) else None)
+                for i, ln in enumerate(timed)
+            ]
+            times = [s.start_ms for s in specs if s.text]
+            estimate = estimate_offset(times, segments)
+            candidates[rid] = (specs, estimate.offset_ms if estimate else 0)
+
+        log.info("%s: comparando %d letras com a voz", video_id, len(candidates))
+        scores = await asyncio.to_thread(self.alignment.score_candidates, video_id, candidates)
+        if not scores:
+            return
+        best_id = max(scores, key=lambda rid: scores[rid])
+        log.info("%s: notas das letras %s; escolhida %s", video_id, scores, best_id)
+        self.cache.write_json(
+            video_id,
+            MATCH_FILE,
+            {"version": MATCH_VERSION, "scores": {str(k): v for k, v in scores.items()}},
+        )
+        if self._chosen_by_person(video_id):  # a pessoa trocou enquanto comparava
+            return
+        lyrics = lyrics_from_record(video_id, records[best_id])
+        info = lyrics.source_info.model_copy(  # type: ignore[union-attr]
+            update={"chosen_by": "auto", "match_score": scores[best_id]}
+        )
+        lyrics = lyrics.model_copy(update={"source_info": info})
+        self.cache.write_json(video_id, LYRICS_FILE, lyrics.model_dump(mode="json"))
+        # Já deixa o alinhamento palavra por palavra da letra escolhida rodando.
+        await self.with_auto_offset(lyrics)
+
+    def _match_scores(self, video_id: str) -> dict[int, float]:
+        data = self.cache.read_json(video_id, MATCH_FILE)
+        if not isinstance(data, dict) or data.get("version") != MATCH_VERSION:
+            return {}
+        return {int(k): float(v) for k, v in data.get("scores", {}).items()}
+
     async def save_manual(self, video_id: str, content: str, fmt: str = "auto") -> Lyrics:
         parsed = parse_lyrics(content, fmt)
         lyrics = to_lyrics(video_id, LyricsSource.manual, parsed, content)
@@ -349,6 +432,8 @@ class LyricsService:
                 options=[],
                 error=f"LRCLIB indisponível: {exc}",
             )
+        scores = self._match_scores(video_id)
+        best_id = max(scores, key=lambda rid: scores[rid]) if scores else None
         options = []
         seen: set[int] = set()
         for record in ranked:
@@ -364,10 +449,15 @@ class LyricsService:
             )
             options.append(
                 LyricsOption(
-                    **info.model_dump(),
+                    **info.model_dump(exclude={"match_score", "chosen_by"}),
                     preview=preview(record),
                     delta_s=delta,
-                    best=bool(info.synced and delta is not None and delta <= BEST_DELTA_S),
+                    match_score=scores.get(rid) if rid is not None else None,
+                    best=(
+                        rid == best_id
+                        if best_id is not None
+                        else bool(info.synced and delta is not None and delta <= BEST_DELTA_S)
+                    ),
                     selected=rid is not None and rid == selected_id,
                 )
             )
@@ -380,11 +470,13 @@ class LyricsService:
         )
 
     async def use_lrclib_record(self, video_id: str, lrclib_id: int) -> Lyrics | None:
-        """Troca a letra por um registro específico do LRCLIB (escolhido no debug)."""
+        """Troca a letra por um registro específico do LRCLIB, escolhido pela pessoa na lista."""
         record = await self.client.get_by_id(lrclib_id)
         if record is None:
             return None
         lyrics = lyrics_from_record(video_id, record)
+        info = lyrics.source_info.model_copy(update={"chosen_by": "user"})  # type: ignore[union-attr]
+        lyrics = lyrics.model_copy(update={"source_info": info})
         (self.cache.dir_for(video_id) / MANUAL_LYRICS_FILE).unlink(missing_ok=True)
         self.cache.write_json(video_id, LYRICS_FILE, lyrics.model_dump(mode="json"))
         return await self.with_auto_offset(lyrics)

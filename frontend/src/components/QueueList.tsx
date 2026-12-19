@@ -100,7 +100,7 @@ export function QueueList({
                     onClick={() => onToggleLyrics(item.videoId)}
                     className="rounded px-2 py-1 text-neutral-300 hover:bg-neutral-800"
                   >
-                    Letra
+                    Trocar letra
                   </button>
                 )}
                 {status === 'error' && (
