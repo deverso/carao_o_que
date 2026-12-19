@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { VoiceLatency, VoiceStatus } from '../api/types'
 import type { LatencyReport } from '../mic/engine'
 import { estimateMs, fmtMs, NOTICEABLE_MS } from '../mic/latency/report'
 import type { MicControl } from '../mic/useMic'
@@ -15,8 +16,72 @@ function Row({ label, value, hint }: { label: string; value: string; hint?: stri
   )
 }
 
+const NATIVE_ROWS: { key: keyof VoiceLatency; label: string; hint?: string }[] = [
+  { key: 'input_ms', label: 'Entrada (mic + driver)', hint: 'Como o driver informa' },
+  { key: 'block_ms', label: 'Bloco de processamento', hint: 'Amostras tratadas de cada vez' },
+  {
+    key: 'buffer_ms',
+    label: 'Folga entre mic e fone',
+    hint: 'São dois aparelhos USB com relógios próprios',
+  },
+  { key: 'tune_ms', label: 'Afinação suave' },
+  { key: 'output_ms', label: 'Saída (driver + fone)', hint: 'Como o driver informa' },
+]
+
+/** Medidores do retorno nativo: o caminho todo fica fora do navegador. */
+function NativeLatencyMeters({ mic }: { mic: MicControl }) {
+  const [status, setStatus] = useState<VoiceStatus | null>(null)
+  useEffect(() => {
+    const read = () => setStatus(mic.native.latest())
+    read()
+    const timer = setInterval(read, 1000)
+    return () => clearInterval(timer)
+  }, [mic])
+
+  const latency = status?.latency
+  if (!mic.live || !status || !latency) {
+    return <p className="text-xs text-neutral-500">Ligue o microfone para ver os medidores.</p>
+  }
+  return (
+    <div className="flex flex-col gap-3 text-xs">
+      <dl>
+        {NATIVE_ROWS.map((row) => (
+          <Row key={row.key} label={row.label} value={fmtMs(latency[row.key])} hint={row.hint} />
+        ))}
+        <Row label="Reverb e eco (em paralelo, não atrasam a voz)" value={fmtMs(0)} />
+        <Row
+          label="Taxa de amostragem"
+          value={status.sample_rate ? `${status.sample_rate} Hz` : 'não informado'}
+        />
+        <Row
+          label="Cortes no fone"
+          value={String(status.underruns)}
+          hint="Se sobe sem parar, aumente o bloco"
+        />
+        <Row
+          label="Uso do processador no áudio"
+          value={`${Math.round(status.load * 100)}%`}
+          hint="Perto de 100% começa a falhar"
+        />
+        <Row label="Total estimado (voz no fone)" value={fmtMs(latency.total_ms)} />
+      </dl>
+      <p className={latency.total_ms > NOTICEABLE_MS ? 'text-amber-300' : 'text-lime-300'}>
+        {latency.total_ms > NOTICEABLE_MS
+          ? `Acima de ${NOTICEABLE_MS} ms dá para sentir o atraso. Tente o mic exclusivo ou um bloco menor.`
+          : 'Atraso baixo: não deve atrapalhar a cantar.'}{' '}
+        O teste de ida e volta só existe no modo do navegador.
+      </p>
+    </div>
+  )
+}
+
 /** Medidores de atraso do retorno da voz, para achar o gargalo. */
 export function LatencyMeters({ mic }: { mic: MicControl }) {
+  if (mic.settings.native) return <NativeLatencyMeters mic={mic} />
+  return <BrowserLatencyMeters mic={mic} />
+}
+
+function BrowserLatencyMeters({ mic }: { mic: MicControl }) {
   const [report, setReport] = useState<LatencyReport | null>(null)
   const [roundTrip, setRoundTrip] = useState<{ ms: number | null; failed?: string } | null>(null)
   const [measuring, setMeasuring] = useState(false)

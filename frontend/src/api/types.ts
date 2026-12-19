@@ -216,3 +216,64 @@ export interface ScoreResult {
   position: number
   ranking: RankingEntry[]
 }
+
+/** Aparelho de som visto pelo retorno de voz nativo (WASAPI no Windows). */
+export interface VoiceDevice {
+  name: string
+  inputs: number
+  outputs: number
+  sample_rate: number
+  default_input: boolean
+  default_output: boolean
+}
+
+export interface VoiceDevices {
+  available: boolean
+  reason: string | null
+  hostapi: string | null
+  devices: VoiceDevice[]
+}
+
+export interface VoiceParams {
+  preset: 'off' | 'light' | 'studio' | 'stage'
+  compressor: boolean
+  auto_target_db: number | null
+  trim_db: number
+  tune: boolean
+  tune_strength: number
+}
+
+export interface VoiceStart {
+  input_device: string | null
+  output_device: string | null
+  exclusive_input: boolean
+  exclusive_output: boolean
+  block_size: number
+  params: VoiceParams
+}
+
+export interface VoiceLatency {
+  input_ms: number
+  block_ms: number
+  buffer_ms: number
+  tune_ms: number
+  output_ms: number
+  total_ms: number
+}
+
+export interface VoiceStatus {
+  state: 'off' | 'starting' | 'running' | 'error'
+  error: string | null
+  mode: string | null
+  input: string | null
+  output: string | null
+  sample_rate: number | null
+  exclusive_input: boolean
+  exclusive_output: boolean
+  note: number | null
+  level_db: number | null
+  latency: VoiceLatency | null
+  underruns: number
+  load: number
+  reference: number | null
+}

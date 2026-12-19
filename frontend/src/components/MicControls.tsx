@@ -2,6 +2,7 @@ import { formatDb, TRIM_LIMIT_DB } from '../audio/trims'
 import type { Levels } from '../audio/useLevels'
 import type { MicControl } from '../mic/useMic'
 import { LatencyMeters } from './LatencyMeters'
+import { NativeVoiceControls } from './NativeVoiceControls'
 import { PRESETS, TUNE_STRENGTH_MAX, TUNE_STRENGTH_MIN, type PresetId } from '../mic/settings'
 
 /** Ajuste fino em dB sobre o automático; duplo clique volta para 0. */
@@ -71,13 +72,15 @@ export function MicControls({ mic, levels }: { mic: MicControl; levels: Levels }
   const { trims, setTrims } = levels
   const status = !settings.enabled
     ? null
-    : error
+    : settings.native
       ? null
-      : waitingGesture
-        ? 'Clique na página para liberar o som do microfone'
-        : live
-          ? 'Microfone ao vivo'
-          : 'Abrindo o microfone…'
+      : error
+        ? null
+        : waitingGesture
+          ? 'Clique na página para liberar o som do microfone'
+          : live
+            ? 'Microfone ao vivo'
+            : 'Abrindo o microfone…'
 
   return (
     <div aria-label="Som" role="group" className="flex flex-col gap-2">
@@ -92,7 +95,7 @@ export function MicControls({ mic, levels }: { mic: MicControl; levels: Levels }
         >
           {settings.enabled ? 'Microfone ligado' : 'Ligar microfone'}
         </button>
-        {devices.length > 0 && (
+        {!settings.native && devices.length > 0 && (
           <label className="flex items-center gap-2 text-sm text-neutral-300">
             Aparelho
             <select
@@ -167,6 +170,19 @@ export function MicControls({ mic, levels }: { mic: MicControl; levels: Levels }
           </label>
         )}
       </div>
+      <label
+        className="flex items-center gap-2 text-sm text-neutral-300"
+        title="O backend capta o mic e toca a voz no fone direto, sem passar pelo navegador (menos atraso)"
+      >
+        <input
+          type="checkbox"
+          checked={settings.native}
+          onChange={(e) => update({ native: e.target.checked })}
+          className="accent-pink-400"
+        />
+        Modo nativo (baixa latência)
+      </label>
+      {settings.native && <NativeVoiceControls mic={mic} />}
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <label
           className="flex items-center gap-2 text-sm text-neutral-300"
@@ -193,7 +209,7 @@ export function MicControls({ mic, levels }: { mic: MicControl; levels: Levels }
       </div>
       <p className="text-xs text-neutral-500">{levelNote(levels, settings.autoLevel)}</p>
       {status && <p className="text-xs text-neutral-400">{status}</p>}
-      {settings.enabled && settings.tune && mic.tuneFailed && (
+      {settings.enabled && !settings.native && settings.tune && mic.tuneFailed && (
         <p className="text-xs text-amber-300">
           A afinação suave não funciona neste navegador (precisa de AudioWorklet e de abrir pelo
           localhost).

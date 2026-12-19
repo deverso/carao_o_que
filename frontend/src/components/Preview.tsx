@@ -109,7 +109,7 @@ export function Preview({
   // A afinação suave puxa para a nota da voz original (a pontuação ouve a voz sem afinar).
   useTuneReference({
     mediaRef: audioRef,
-    active: mic.live && mic.settings.tune,
+    active: mic.live && mic.settings.tune && !mic.settings.native,
     referenceAt: scoring.referenceAt,
     setReference: mic.setTuneReference,
   })

@@ -15,6 +15,10 @@ import type {
   TrackKind,
   TrackLoudness,
   TrackStatus,
+  VoiceDevices,
+  VoiceParams,
+  VoiceStart,
+  VoiceStatus,
 } from './types'
 
 export class ApiError extends Error {
@@ -209,4 +213,33 @@ export function postScore(
 
 export function getRanking(signal?: AbortSignal): Promise<RankingEntry[]> {
   return request<RankingEntry[]>('/api/scores', { signal })
+}
+
+// Retorno de voz nativo (processo de áudio iniciado pelo backend).
+export function listVoiceDevices(): Promise<VoiceDevices> {
+  return request<VoiceDevices>('/api/voice/devices')
+}
+
+export function startVoice(config: VoiceStart): Promise<VoiceStatus> {
+  return request<VoiceStatus>('/api/voice', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(config),
+  })
+}
+
+export function updateVoiceParams(params: VoiceParams): Promise<VoiceStatus> {
+  return request<VoiceStatus>('/api/voice/params', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  })
+}
+
+export function getVoiceStatus(): Promise<VoiceStatus> {
+  return request<VoiceStatus>('/api/voice')
+}
+
+export function stopVoice(): Promise<VoiceStatus> {
+  return request<VoiceStatus>('/api/voice', { method: 'DELETE', keepalive: true })
 }

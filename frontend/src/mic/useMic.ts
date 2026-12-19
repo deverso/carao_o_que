@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { listMics, MicEngine, type LatencyReport } from './engine'
 import { loadSettings, saveSettings, type MicSettings } from './settings'
+import { useNativeVoice, type NativeVoice } from './useNativeVoice'
 
 export interface MicControl {
   settings: MicSettings
@@ -21,6 +22,8 @@ export interface MicControl {
   setTuneReference: (midi: number | null) => void
   /** A afinação suave não pôde ser carregada neste navegador. */
   tuneFailed: boolean
+  /** Retorno de voz nativo (quando `settings.native`): aparelhos, estado e latência. */
+  native: NativeVoice
 }
 
 const GESTURES = ['pointerdown', 'keydown'] as const
@@ -79,7 +82,14 @@ export function useMic(
   }, [live])
 
   // Liga, desliga ou troca o microfone.
-  const { enabled, deviceId } = settings
+  const { deviceId } = settings
+  // No modo nativo o navegador não abre o microfone: a voz vai direto pelo backend.
+  const enabled = settings.enabled && !settings.native
+  const native = useNativeVoice(settings, {
+    autoTarget: settings.autoLevel ? targetDb : null,
+    trimDb,
+  })
+  const nativeLive = settings.enabled && settings.native && native.status?.state === 'running'
   useEffect(() => {
     if (!enabled) return
     let cancelled = false
@@ -151,25 +161,26 @@ export function useMic(
     [],
   )
 
-  const readNote = useCallback(
-    () => (live && !waitingGesture ? (engineRef.current?.readNote() ?? null) : null),
-    [live, waitingGesture],
-  )
+  const { latest } = native
+  const readNote = useCallback(() => {
+    if (nativeLive) return latest()?.note ?? null
+    return live && !waitingGesture ? (engineRef.current?.readNote() ?? null) : null
+  }, [live, waitingGesture, nativeLive, latest])
 
   const setTuneReference = useCallback((midi: number | null) => {
     engineRef.current?.setTuneReference(midi)
   }, [])
 
   const latency = useCallback(
-    () => (live ? (engineRef.current?.latencyReport() ?? null) : null),
-    [live],
+    () => (live && enabled ? (engineRef.current?.latencyReport() ?? null) : null),
+    [live, enabled],
   )
   const measureRoundTrip = useCallback(async () => {
     const engine = engineRef.current
-    if (!engine || !live) return null
+    if (!engine || !live || !enabled) return null
     await engine.resume()
     return engine.measureRoundTrip()
-  }, [live])
+  }, [live, enabled])
 
   return {
     latency,
@@ -177,9 +188,10 @@ export function useMic(
     settings,
     update,
     devices,
-    live,
-    waitingGesture,
-    error,
+    live: enabled ? live : nativeLive,
+    waitingGesture: enabled && waitingGesture,
+    error: enabled ? error : null,
+    native,
     readNote,
     setTuneReference,
     tuneFailed,

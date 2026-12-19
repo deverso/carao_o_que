@@ -209,3 +209,21 @@ Registro de decisões relevantes. Mais recentes no fim.
     e a próxima. Sem nota (microfone desligado), vai direto. As telas têm uma barra enchendo
     no topo; "Próxima música" adianta e "Ficar nesta música" para a contagem. A música que
     acabou sai da fila (continua no cache para pedir de novo).
+
+## 2026-12-19 — Retorno de voz nativo (experimental, branch separada)
+
+30. **A voz pode sair por um processo nativo em vez do navegador.** No Chrome, o retorno da voz
+    soma buffer do navegador, resampling e o caminho compartilhado do Windows. O "Modo nativo"
+    liga `python -m app.voice.engine`, processo filho do backend (separado para não disputar o
+    GIL com o servidor e o Demucs, com prioridade alta no Windows), que abre mic e fone pelo
+    PortAudio/WASAPI (`sounddevice`, extra `[voice]`) com blocos de 128, 256 ou 512 amostras.
+    O mic abre em modo exclusivo (se falhar, cai para compartilhado e avisa); o fone, por padrão,
+    compartilhado com buffer mínimo, para a música do navegador continuar saindo nele. Mic e fone
+    USB têm relógios diferentes: entre os dois fica uma folga de 2 blocos, que descarta o excesso
+    se o mic andar mais rápido e espera encher de novo se o fone andar mais rápido.
+    A cadeia é a mesma do navegador, em numpy por bloco: passa-altas de 90 Hz, compressor,
+    nível automático, afinação suave (mesmo algoritmo do AudioWorklet), reverb por convolução
+    particionada e eco, em ~0,8 ms por bloco de 5 ms. O backend manda a nota da melodia a cada
+    20 ms (posição informada pelo PC + `melody.json`); a UI lê nota, nível e latência a cada
+    50 ms, e a pontuação usa a nota antes da correção. Se a página parar de ler por 5 s (aba
+    fechada), a voz desliga. Com o modo nativo ligado, o navegador não abre o microfone.
