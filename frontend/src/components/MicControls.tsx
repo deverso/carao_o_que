@@ -14,23 +14,39 @@ function TrimSlider({
   onChange: (value: number) => void
 }) {
   return (
-    <label
-      className="flex items-center gap-2 text-sm text-neutral-300"
-      title="Ajuste só desta música. Duplo clique volta para 0."
-    >
-      <span className="w-24 shrink-0">{label}</span>
-      <input
-        type="range"
-        min={-TRIM_LIMIT_DB}
-        max={TRIM_LIMIT_DB}
-        step={0.5}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        onDoubleClick={() => onChange(0)}
-        className="w-32 accent-pink-400"
-      />
-      <span className="w-14 text-right tabular-nums">{formatDb(value)}</span>
-    </label>
+    <div className="flex items-center gap-2">
+      <label
+        className="flex items-center gap-2 text-sm text-neutral-300"
+        title="Ajuste só desta música. Duplo clique volta para 0."
+      >
+        <span className="w-24 shrink-0">{label}</span>
+        <input
+          type="range"
+          min={-TRIM_LIMIT_DB}
+          max={TRIM_LIMIT_DB}
+          step={0.5}
+          value={value}
+          onChange={(e) => onChange(Number(e.target.value))}
+          onDoubleClick={() => onChange(0)}
+          className="w-32 accent-pink-400"
+        />
+        <span className="w-14 text-right tabular-nums">{formatDb(value)}</span>
+      </label>
+      {/* Espaço reservado: o botão aparece sem empurrar os outros controles. */}
+      <span className="w-16">
+        {value !== 0 && (
+          <button
+            type="button"
+            onClick={() => onChange(0)}
+            aria-label={`Voltar ${label} ao padrão`}
+            title="Voltar ao volume automático (0 dB)"
+            className="rounded px-2 py-0.5 text-xs text-pink-300 hover:bg-neutral-800"
+          >
+            Padrão
+          </button>
+        )}
+      </span>
+    </div>
   )
 }
 

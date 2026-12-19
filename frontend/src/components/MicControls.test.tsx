@@ -68,6 +68,14 @@ describe('MicControls', () => {
     expect(screen.getByText(/proporção média das outras músicas/)).toBeInTheDocument()
   })
 
+  it('mostra "Padrão" só no slider fora de 0 dB e volta ao padrão', () => {
+    const lv = levels({ trims: { instrumentalDb: -3, micDb: 0 } })
+    render(<MicControls mic={control()} levels={lv} />)
+    expect(screen.queryByRole('button', { name: 'Voltar Microfone ao padrão' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Voltar Instrumental ao padrão' }))
+    expect(lv.setTrims).toHaveBeenCalledWith({ instrumentalDb: 0 })
+  })
+
   it('formata os ajustes em dB', () => {
     expect(formatDb(0)).toBe('0 dB')
     expect(formatDb(3)).toBe('+3 dB')
