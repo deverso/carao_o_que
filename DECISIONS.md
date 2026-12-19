@@ -201,3 +201,11 @@ Registro de decisões relevantes. Mais recentes no fim.
     3 cents, sai a voz sem processar (mesmo atraso), para não colorir o som. Precisa de contexto
     seguro (o PC abre pelo localhost); se o AudioWorklet não carregar, a voz segue sem afinação.
 
+
+## 2026-12-19 — Fila automática
+
+29. **A fila anda sozinha.** Música pontuada: nota subindo de 0 (rápido, desacelerando no fim)
+    por 15 s, ranking por 20 s, e a próxima da fila começa. Vídeo de karaokê: a frase por 15 s
+    e a próxima. Sem nota (microfone desligado), vai direto. As telas têm uma barra enchendo
+    no topo; "Próxima música" adianta e "Ficar nesta música" para a contagem. A música que
+    acabou sai da fila (continua no cache para pedir de novo).

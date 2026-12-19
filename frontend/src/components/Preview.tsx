@@ -57,9 +57,12 @@ function KaraokeVideo({
 export function Preview({
   item,
   lyricsRevision = 0,
+  onFinished,
 }: {
   item: QueueItem
   lyricsRevision?: number
+  /** A música e as telas finais acabaram: chama a próxima da fila. */
+  onFinished?: () => void
 }) {
   const sectionRef = useRef<HTMLElement>(null)
   const audioRef = useRef<HTMLAudioElement>(null)
@@ -111,13 +114,21 @@ export function Preview({
 
   function finishSong() {
     const summary = scoring.summary()
-    if (summary?.score == null) return
+    // Sem nota (microfone desligado): vai direto para a próxima.
+    if (summary?.score == null) {
+      onFinished?.()
+      return
+    }
     const videoId = item.videoId
     postScore(videoId, summary.score, item.participantId)
       .then((result) => setScored({ videoId, result }))
-      .catch(() => {
-        // Backend fora: a nota não entra no ranking, e a tela final não aparece.
-      })
+      .catch(() => onFinished?.()) // backend fora: sem ranking, segue a fila
+  }
+
+  function next() {
+    setScored(null)
+    setEnding(null)
+    onFinished?.()
   }
 
   if (!track || (!track.audio_url && !videoUrl)) return null
@@ -135,12 +146,13 @@ export function Preview({
         <FeedbackBadge key={scoring.feedback.id} label={scoring.feedback.label} />
       )}
       {scored?.videoId === item.videoId && (
-        <ScoreFlow result={scored.result} onClose={() => setScored(null)} />
+        <ScoreFlow result={scored.result} onNext={next} onClose={() => setScored(null)} />
       )}
       {ending?.videoId === item.videoId && (
         <EndScreen
           participantId={item.participantId}
           message={ending.message}
+          onNext={next}
           onClose={() => setEnding(null)}
         />
       )}

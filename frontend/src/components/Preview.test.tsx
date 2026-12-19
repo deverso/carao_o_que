@@ -4,6 +4,7 @@ import { NO_SCORE_PHRASES } from '../scoring/phrases'
 import { IDLE_AFTER_MS } from '../hooks/useActivity'
 import type { QueueItem } from '../queue/queue'
 import { json, stubFetch } from '../test/api'
+import { SHOW_END_MS } from './EndScreen'
 import { Preview } from './Preview'
 
 const ID = 'dQw4w9WgXcQ'
@@ -138,7 +139,8 @@ describe('Preview — vídeo de karaokê', () => {
       participantId: 'p1',
       track: { ...item.track!, audio_url: null, video_url: `/api/tracks/${ID}/video` },
     }
-    const { container } = render(<Preview item={video} />)
+    const onFinished = vi.fn()
+    const { container, rerender } = render(<Preview item={video} onFinished={onFinished} />)
     expect(screen.queryByRole('dialog', { name: 'Fim da música' })).toBeNull()
 
     fireEvent.ended(container.querySelector('video')!)
@@ -148,8 +150,22 @@ describe('Preview — vídeo de karaokê', () => {
     expect(screen.getByText('Danilo')).toBeInTheDocument()
     expect(screen.getByAltText('Foto de Danilo')).toHaveAttribute('src', '/foto.jpg')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Fechar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ficar nesta música' }))
     expect(screen.queryByRole('dialog', { name: 'Fim da música' })).toBeNull()
+    expect(onFinished).not.toHaveBeenCalled()
+
+    // Sem mexer, depois de 15 s a fila segue sozinha.
+    rerender(<Preview item={video} onFinished={onFinished} />)
+    fireEvent.ended(container.querySelector('video')!)
+    await act(() => vi.advanceTimersByTimeAsync(SHOW_END_MS))
+    expect(onFinished).toHaveBeenCalledTimes(1)
+  })
+
+  it('música sem nota (microfone desligado) segue direto para a próxima', () => {
+    const onFinished = vi.fn()
+    const { container } = render(<Preview item={item} onFinished={onFinished} />)
+    fireEvent.ended(container.querySelector('audio')!)
+    expect(onFinished).toHaveBeenCalledTimes(1)
   })
 })
 

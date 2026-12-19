@@ -90,6 +90,19 @@
   animation: k-feedback var(--k-feedback-ms, 2400ms) ease-out both;
 }
 
+/* Barra de tempo das telas finais. */
+@keyframes k-timer {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.k-timer {
+  animation: k-timer var(--k-timer-ms, 15000ms) linear both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .k-feedback {
     animation-name: k-in;

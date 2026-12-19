@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react'
 import { getParticipant } from '../api/client'
 import type { Participant } from '../api/types'
+import { TimerBar } from './TimerBar'
+
+/** Tempo da tela final do vídeo de karaokê antes da próxima música. */
+export const SHOW_END_MS = 15000
 
 function useParticipant(id: string | undefined): Participant | null {
   const [state, setState] = useState<{ id: string; participant: Participant } | null>(null)
@@ -21,10 +25,12 @@ function useParticipant(id: string | undefined): Participant | null {
 export function EndScreen({
   participantId,
   message,
+  onNext,
   onClose,
 }: {
   participantId?: string
   message: string
+  onNext: () => void
   onClose: () => void
 }) {
   const participant = useParticipant(participantId)
@@ -32,8 +38,9 @@ export function EndScreen({
     <div
       role="dialog"
       aria-label="Fim da música"
-      className="k-in absolute inset-0 z-40 flex flex-col items-center justify-center gap-[3vh] bg-black/95 p-6 text-center"
+      className="k-in absolute inset-0 z-40 flex flex-col items-center justify-center gap-[3vh] bg-black p-6 text-center"
     >
+      <TimerBar durationMs={SHOW_END_MS} onDone={onNext} />
       {participant && (
         <div className="flex flex-col items-center gap-[1.5vh]">
           {participant.photo_url ? (
@@ -54,13 +61,22 @@ export function EndScreen({
         </div>
       )}
       <p className="max-w-[80%] text-[3.6vh] leading-snug font-semibold text-white">{message}</p>
-      <button
-        type="button"
-        onClick={onClose}
-        className="rounded-full bg-neutral-800 px-5 py-2 text-sm text-neutral-200 hover:bg-neutral-700"
-      >
-        Fechar
-      </button>
+      <div className="flex gap-3">
+        <button
+          type="button"
+          onClick={onNext}
+          className="rounded-full bg-pink-500 px-5 py-2 text-sm font-semibold text-white hover:bg-pink-400"
+        >
+          Próxima música
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded-full bg-neutral-800 px-5 py-2 text-sm text-neutral-200 hover:bg-neutral-700"
+        >
+          Ficar nesta música
+        </button>
+      </div>
     </div>
   )
 }

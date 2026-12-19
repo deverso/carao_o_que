@@ -1,9 +1,13 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useState, type CSSProperties } from 'react'
 import type { RankingEntry, ScoreResult } from '../api/types'
 import type { Feedback } from '../scoring/scorer'
+import { useCountUp } from '../scoring/countUp'
 import { FEEDBACK_MS } from '../scoring/useScoring'
+import { TimerBar } from './TimerBar'
 
-export const SHOW_SCORE_MS = 6000
+/** Tempo na tela da nota e na do ranking; depois vem o ranking e a próxima música. */
+export const SHOW_SCORE_MS = 15000
+export const SHOW_RANKING_MS = 20000
 
 /** "Perfeito!", "Bom" ou "Quase", no topo, a cada pausa entre frases. */
 export function FeedbackBadge({ label }: { label: Feedback }) {
@@ -59,7 +63,15 @@ const PODIUM = [
 ]
 
 /** Ranking da sessão em pódio; quem cantou fora do top 3 aparece embaixo, menor. */
-export function RankingScreen({ result, onClose }: { result: ScoreResult; onClose: () => void }) {
+export function RankingScreen({
+  result,
+  onNext,
+  onClose,
+}: {
+  result: ScoreResult
+  onNext: () => void
+  onClose: () => void
+}) {
   const top = result.ranking.slice(0, 3)
   const singer = result.ranking.find((row) => isSinger(row, result))
   const outside = singer && !top.includes(singer) ? singer : null
@@ -67,8 +79,9 @@ export function RankingScreen({ result, onClose }: { result: ScoreResult; onClos
     <div
       role="dialog"
       aria-label="Ranking"
-      className="k-in absolute inset-0 z-40 flex flex-col items-center justify-center gap-[3vh] bg-black/95 p-6 text-center"
+      className="k-in absolute inset-0 z-40 flex flex-col items-center justify-center gap-[3vh] bg-black p-6 text-center"
     >
+      <TimerBar durationMs={SHOW_RANKING_MS} onDone={onNext} />
       <h2 className="text-[4.5vh] font-black text-pink-300">Ranking da noite</h2>
       <ol className="flex items-end justify-center gap-[2vw]">
         {PODIUM.map(({ index, height, avatar, medal }) => {
@@ -113,43 +126,70 @@ export function RankingScreen({ result, onClose }: { result: ScoreResult; onClos
           </p>
         </div>
       )}
-      <button
-        type="button"
-        onClick={onClose}
-        className="rounded-full bg-neutral-800 px-5 py-2 text-sm text-neutral-200 hover:bg-neutral-700"
-      >
-        Fechar
-      </button>
+      <div className="flex gap-3">
+        <button
+          type="button"
+          onClick={onNext}
+          className="rounded-full bg-pink-500 px-5 py-2 text-sm font-semibold text-white hover:bg-pink-400"
+        >
+          Próxima música
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded-full bg-neutral-800 px-5 py-2 text-sm text-neutral-200 hover:bg-neutral-700"
+        >
+          Ficar nesta música
+        </button>
+      </div>
     </div>
   )
 }
 
-/** Nota no fim da música e, depois de alguns segundos (ou no botão), o ranking. */
-export function ScoreFlow({ result, onClose }: { result: ScoreResult; onClose: () => void }) {
-  const [stage, setStage] = useState<'score' | 'ranking'>('score')
-  useEffect(() => {
-    if (stage !== 'score') return
-    const timer = setTimeout(() => setStage('ranking'), SHOW_SCORE_MS)
-    return () => clearTimeout(timer)
-  }, [stage])
+function ScoreNumber({ score }: { score: number }) {
+  const value = useCountUp(score)
+  return (
+    <p
+      aria-label={`${score} pontos`}
+      className="text-[22vh] leading-none font-black text-[#e6ff1f] tabular-nums drop-shadow-[0_4px_8px_rgba(0,0,0,0.9)]"
+    >
+      {value}
+    </p>
+  )
+}
 
-  if (stage === 'ranking') return <RankingScreen result={result} onClose={onClose} />
+/**
+ * Fim de uma música pontuada: a nota subindo por 15 s, o ranking por 20 s e então a
+ * próxima música da fila (`onNext`). Os botões adiantam; "Ficar nesta música" para tudo.
+ */
+export function ScoreFlow({
+  result,
+  onNext,
+  onClose,
+}: {
+  result: ScoreResult
+  onNext: () => void
+  onClose: () => void
+}) {
+  const [stage, setStage] = useState<'score' | 'ranking'>('score')
+
+  if (stage === 'ranking')
+    return <RankingScreen result={result} onNext={onNext} onClose={onClose} />
   const singer = result.ranking.find((row) => isSinger(row, result))
   return (
     <div
       role="dialog"
       aria-label="Nota"
-      className="k-in absolute inset-0 z-40 flex flex-col items-center justify-center gap-[2vh] bg-black/95 p-6 text-center"
+      className="k-in absolute inset-0 z-40 flex flex-col items-center justify-center gap-[2vh] bg-black p-6 text-center"
     >
+      <TimerBar durationMs={SHOW_SCORE_MS} onDone={() => setStage('ranking')} />
       {singer && result.entry.participant_id && (
         <div className="flex flex-col items-center gap-[1vh]">
           <Avatar entry={singer} size="h-[14vh] w-[14vh]" />
           <p className="text-[3.5vh] font-bold text-pink-300">{singer.name}</p>
         </div>
       )}
-      <p className="text-[22vh] leading-none font-black text-[#e6ff1f] drop-shadow-[0_4px_8px_rgba(0,0,0,0.9)]">
-        {result.entry.score}
-      </p>
+      <ScoreNumber score={result.entry.score} />
       <p className="text-[3vh] text-neutral-300">pontos</p>
       <button
         type="button"
