@@ -30,12 +30,18 @@ log = logging.getLogger(__name__)
 
 MODEL_ID = "MahmoudAshraf/mms-300m-1130-forced-aligner"
 ALIGNMENT_FILE = "word_alignment.json"
-ALIGNMENT_VERSION = 1
+# 2: limite de deslocamento por linha e piso que não passa do início da próxima linha.
+ALIGNMENT_VERSION = 2
 # Janela em volta do tempo esperado de cada linha (escala do áudio).
 WINDOW_BEFORE_MS = 2500
 WINDOW_AFTER_MS = 2000
 # Média do log-prob por caractere abaixo disso = alinhamento não confiável.
 MIN_MEAN_LOGPROB = -6.0
+# A linha alinhada não pode começar mais longe que isso do tempo do LRC (já com o offset):
+# mais longe é o alinhador agarrando palavras da linha vizinha.
+MAX_LINE_SHIFT_MS = 1500
+# Quanto antes do tempo do LRC a próxima linha pode começar, mesmo se a anterior "passou".
+FLOOR_SLACK_MS = 500
 
 
 class Aligner(Protocol):
@@ -429,7 +435,18 @@ class WordAlignmentService:
         result: list[list[TimedWord] | None] = []
         floor = 0  # escala do áudio: a próxima linha não começa antes do fim da anterior
         for line in lines:
-            words = align_line(samples, line, offset_ms, aligner, floor_ms=floor)
+            # Se a linha anterior se esticou demais, o piso não pode empurrar esta para
+            # depois do tempo dela: era isso que atrasava todas as linhas seguintes.
+            expected = line.start_ms - offset_ms
+            line_floor = min(floor, max(0, expected - FLOOR_SLACK_MS))
+            words = align_line(samples, line, offset_ms, aligner, floor_ms=line_floor)
+            if words and abs(words[0].start_ms - line.start_ms) > MAX_LINE_SHIFT_MS:
+                log.info(
+                    "linha %r: alinhada %d ms longe do LRC, usando estimativa",
+                    line.text,
+                    words[0].start_ms - line.start_ms,
+                )
+                words = None
             result.append(words)
             if words:
                 floor = max(floor, words[-1].end_ms - offset_ms - 200)

@@ -77,6 +77,29 @@ def test_align_line_finds_words_even_if_lrc_time_is_off():
     assert real == [(31_000, 31_360), (31_500, 31_620), (31_700, 31_940)]
 
 
+def test_overrunning_line_does_not_push_the_next_ones_late():
+    # A linha 1 do LRC tem uma palavra a mais ("tres") que na voz é o começo da linha 2.
+    # O alinhador estica a linha 1 até ali; antes, o piso empurrava a linha 2 para a próxima
+    # vez que "tres" aparecia (3 s depois) e todas as seguintes atrasavam junto.
+    script = [(10_000, "um"), (10_400, "dois"), (11_000, "tres"), (14_000, "tres")]
+    audio = render(script, 20_000)
+    lines = [
+        LineSpec("um dois tres", 10_000, 11_000),
+        LineSpec("tres", 11_000, 14_000),
+        LineSpec("tres", 14_000, None),
+    ]
+    aligned = WordAlignmentService.align(audio, lines, 0, FakeAligner())
+    assert aligned[1] is not None and aligned[1][0].start_ms == 11_000
+    assert aligned[2] is not None and aligned[2][0].start_ms == 14_000
+
+
+def test_line_aligned_far_from_lrc_falls_back_to_estimate():
+    # O texto só aparece 3 s depois do tempo do LRC: é outra linha, não esta.
+    audio = render([(13_000, "amor")], 20_000)
+    lines = [LineSpec("amor", 10_000, 16_000)]
+    assert WordAlignmentService.align(audio, lines, 0, FakeAligner()) == [None]
+
+
 def test_service_runs_in_background_and_caches(tmp_path):
     cache = TrackCache(tmp_path)
     audio = render([(1_000, "oi"), (1_300, "tchau"), (3_000, "ola")], 6_000)
