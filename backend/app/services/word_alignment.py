@@ -75,13 +75,30 @@ class MmsAligner:
         self.frame_ms = ratio * 1000 / SAMPLE_RATE
         log.info("modelo de alinhamento pronto em %s", self.device)
 
-    def log_probs(self, samples: np.ndarray) -> np.ndarray:
+    def _emit(self, x) -> np.ndarray:
         torch = self._torch
-        x = torch.from_numpy(np.ascontiguousarray(samples, dtype=np.float32))
-        x = (x - x.mean()) / torch.sqrt(x.var() + 1e-7)
         with torch.inference_mode():
             logits = self.model(x.unsqueeze(0).to(self.device)).logits[0]
             return torch.log_softmax(logits.float(), dim=-1).cpu().numpy()
+
+    def log_probs(self, samples: np.ndarray) -> np.ndarray:
+        """Áudio longo vai em janelas de 30 s com 2 s de contexto de cada lado."""
+        torch = self._torch
+        x = torch.from_numpy(np.ascontiguousarray(samples, dtype=np.float32))
+        x = (x - x.mean()) / torch.sqrt(x.var() + 1e-7)
+        ratio = round(self.frame_ms * SAMPLE_RATE / 1000)
+        window, context = 30 * SAMPLE_RATE, 2 * SAMPLE_RATE
+        if len(x) <= window + 2 * context:
+            return self._emit(x)
+        parts = []
+        for start in range(0, len(x), window):
+            a = max(0, start - context)
+            b = min(len(x), start + window + context)
+            emission = self._emit(x[a:b])
+            skip = (start - a) // ratio
+            keep = (min(start + window, len(x)) - start) // ratio
+            parts.append(emission[skip : skip + keep])
+        return np.concatenate(parts)
 
 
 def tokenize_word(word: str, vocab: dict[str, int]) -> list[int]:
@@ -187,6 +204,59 @@ def align_line(
     return result
 
 
+def align_full(
+    samples: np.ndarray, texts: list[str], aligner: Aligner
+) -> list[list[TimedWord] | None]:
+    """Letra sem tempos: alinha o texto inteiro sobre a faixa de voz inteira.
+    Tempos na escala do áudio."""
+    lines_words = [text.split() for text in texts]
+    tokens = [[tokenize_word(w, aligner.vocab) for w in words] for words in lines_words]
+    targets = [tok for line in tokens for word in line for tok in word]
+    if not targets:
+        return [None] * len(texts)
+    lp = aligner.log_probs(samples)
+    path = ctc_viterbi(lp, targets, aligner.blank)
+    if path is None:
+        raise RuntimeError("áudio curto demais para a letra")
+    target_ids = np.array(targets)
+
+    # Primeiro e último frame de cada token alvo.
+    first = np.full(len(targets), -1)
+    last = np.full(len(targets), -1)
+    frames = np.nonzero(path >= 0)[0]
+    for f in frames:
+        k = path[f]
+        if first[k] < 0:
+            first[k] = f
+        last[k] = f
+
+    result: list[list[TimedWord] | None] = []
+    cursor = 0
+    for words, word_tokens in zip(lines_words, tokens, strict=True):
+        count = sum(len(t) for t in word_tokens)
+        if count == 0:
+            result.append(None)
+            continue
+        line_frames = [
+            f for k in range(cursor, cursor + count) for f in range(first[k], last[k] + 1)
+        ]
+        score = float(np.mean(lp[line_frames, target_ids[path[line_frames]]]))
+        timed: list[TimedWord] = []
+        k = cursor
+        for word, wt in zip(words, word_tokens, strict=True):
+            if not wt:
+                at = timed[-1].end_ms if timed else round(first[k] * aligner.frame_ms)
+                timed.append(TimedWord(word, at, at))
+                continue
+            start = round(first[k] * aligner.frame_ms)
+            end = round((last[k + len(wt) - 1] + 1) * aligner.frame_ms)
+            timed.append(TimedWord(word, start, end))
+            k += len(wt)
+        cursor += count
+        result.append(timed if score >= MIN_MEAN_LOGPROB else None)
+    return result
+
+
 def lyrics_key(lines: list[LineSpec], offset_ms: int) -> str:
     raw = json.dumps([[ln.text, ln.start_ms] for ln in lines] + [offset_ms])
     return hashlib.sha1(raw.encode()).hexdigest()[:16]
@@ -226,7 +296,9 @@ class WordAlignmentService:
             return "failed"
         return None
 
-    def start(self, video_id: str, lines: list[LineSpec], offset_ms: int) -> str | None:
+    def start(
+        self, video_id: str, lines: list[LineSpec], offset_ms: int, full: bool = False
+    ) -> str | None:
         if not self.enabled:
             return None
         key = lyrics_key(lines, offset_ms)
@@ -236,12 +308,14 @@ class WordAlignmentService:
         job = f"{video_id}:{key}"
         self._running.add(job)
         thread = threading.Thread(
-            target=self._run, args=(video_id, key, lines, offset_ms), daemon=True
+            target=self._run, args=(video_id, key, lines, offset_ms, full), daemon=True
         )
         thread.start()
         return "aligning"
 
-    def _run(self, video_id: str, key: str, lines: list[LineSpec], offset_ms: int) -> None:
+    def _run(
+        self, video_id: str, key: str, lines: list[LineSpec], offset_ms: int, full: bool
+    ) -> None:
         job = f"{video_id}:{key}"
         try:
             with self._lock:
@@ -250,7 +324,10 @@ class WordAlignmentService:
                 samples = self.vocals_loader(video_id)
                 if samples is None:
                     raise RuntimeError("faixa de voz indisponível")
-                aligned = self.align(samples, lines, offset_ms, self._aligner)
+                if full:
+                    aligned = align_full(samples, [ln.text for ln in lines], self._aligner)
+                else:
+                    aligned = self.align(samples, lines, offset_ms, self._aligner)
             self.cache.write_json(
                 video_id,
                 ALIGNMENT_FILE,

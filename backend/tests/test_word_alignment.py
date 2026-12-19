@@ -10,6 +10,7 @@ from app.services.vocal_activity import SAMPLE_RATE
 from app.services.word_alignment import (
     LineSpec,
     WordAlignmentService,
+    align_full,
     align_line,
     ctc_viterbi,
     lyrics_key,
@@ -148,3 +149,40 @@ async def test_lyrics_use_alignment_when_ready_and_estimate_meanwhile(tmp_path):
     assert again.word_timing == "aligned"
     assert [w.start_ms for w in again.lines[0].words] == [2_000, 2_400]
     assert again.lines[0].time_ms == 1_700  # acende 300 ms antes da primeira palavra
+
+
+def test_align_full_plain_text_over_whole_track():
+    audio = render([(5_000, "oi"), (5_300, "tchau"), (20_000, "ola"), (20_400, "mundo")], 30_000)
+    result = align_full(audio, ["Oi tchau", "", "Olá mundo!"], FakeAligner())
+    assert result[1] is None  # linha vazia
+    assert [(w.text, w.start_ms) for w in result[0]] == [("Oi", 5_000), ("tchau", 5_300)]
+    assert [(w.text, w.start_ms) for w in result[2]] == [("Olá", 20_000), ("mundo!", 20_400)]
+
+
+async def test_plain_lyrics_become_synced_after_alignment(tmp_path):
+    cache = TrackCache(tmp_path)
+    cache.ensure_dir(VID)
+    (cache.dir_for(VID) / "instrumental.wav").write_bytes(b"x")
+    cache.save(TrackMetadata(video_id=VID, title="A - B", source_url=canonical_url(VID)))
+    audio = render([(3_000, "oi"), (3_300, "tchau"), (9_000, "ola")], 12_000)
+
+    class Vocals:
+        def segments(self, vid):
+            return [(3_000, 3_700), (9_000, 9_200)]
+
+    align = WordAlignmentService(cache, lambda vid: audio, aligner_factory=FakeAligner)
+    align.enabled = True
+    svc = LyricsService(cache, LrclibClient.__new__(LrclibClient), Vocals(), align)
+
+    first = await svc.save_manual(VID, "oi tchau\n\nola", "text")
+    assert not first.synced
+    assert first.word_timing == "aligning"
+
+    for _ in range(300):
+        again = await svc.with_auto_offset(first)
+        if again.word_timing == "aligned":
+            break
+        threading.Event().wait(0.01)
+    assert again.synced
+    assert [line.time_ms for line in again.lines] == [2_700, 2_700, 8_700]
+    assert [w.start_ms for w in again.lines[0].words] == [3_000, 3_300]

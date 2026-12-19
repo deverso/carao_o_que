@@ -31,6 +31,7 @@ pip install -e ".[separation]"
 
 # Opcional: destaque palavra por palavra com alinhamento preciso (modelo MMS,
 # ~1,2 GB baixado na primeira vez; ~1–2 min por música na CPU, depois fica em cache).
+# Com ele, letra colada em texto simples também fica sincronizada.
 pip install -e ".[alignment]"
 
 uvicorn app.main:app --reload --port 8000

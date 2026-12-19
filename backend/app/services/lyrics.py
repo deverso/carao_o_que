@@ -124,7 +124,7 @@ class LyricsService:
     def _enrich(self, lyrics: Lyrics) -> Lyrics:
         """Acrescenta offset automático e tempos por palavra (não gravados no lyrics.json)."""
         if not lyrics.synced:
-            return lyrics
+            return self._enrich_plain(lyrics)
         segments = None
         if self.vocals is not None and self.cache.is_ready(lyrics.video_id):
             segments = self.vocals.segments(lyrics.video_id)
@@ -184,6 +184,51 @@ class LyricsService:
         update["lines"] = lines
         update["word_timing"] = word_timing
         return lyrics.model_copy(update=update)
+
+    def _enrich_plain(self, lyrics: Lyrics) -> Lyrics:
+        """Letra sem tempos: com o alinhador, gera tempos de linha e palavra pela voz."""
+        if (
+            self.alignment is None
+            or not self.alignment.enabled
+            or not lyrics.lines
+            or self.vocals is None
+            or not self.cache.is_ready(lyrics.video_id)
+        ):
+            return lyrics
+        specs = [LineSpec(line.text, -1, None) for line in lyrics.lines]
+        key = lyrics_key(specs, 0)
+        aligned = self.alignment.cached(lyrics.video_id, key)
+        if aligned is None:
+            status = self.alignment.start(lyrics.video_id, specs, 0, full=True)
+            if status == "aligning":
+                return lyrics.model_copy(update={"word_timing": "aligning"})
+            return lyrics
+
+        lines = []
+        previous = 0
+        for i, line in enumerate(lyrics.lines):
+            words = aligned[i] if i < len(aligned) else None
+            if words:
+                time_ms = max(words[0].start_ms - 300, previous)
+                timed = words
+            else:
+                # Sem alinhamento (linha vazia ou fraca): fica no tempo da anterior.
+                time_ms = previous
+                following = next((w[0].start_ms for w in aligned[i + 1 :] if w), None)
+                timed = line_words(line.text, time_ms, following, None)
+            previous = time_ms
+            lines.append(
+                line.model_copy(
+                    update={
+                        "time_ms": time_ms,
+                        "words": [
+                            LyricWord(text=w.text, start_ms=w.start_ms, end_ms=w.end_ms)
+                            for w in timed
+                        ],
+                    }
+                )
+            )
+        return lyrics.model_copy(update={"synced": True, "lines": lines, "word_timing": "aligned"})
 
     async def with_auto_offset(self, lyrics: Lyrics) -> Lyrics:
         return await asyncio.to_thread(self._enrich, lyrics)

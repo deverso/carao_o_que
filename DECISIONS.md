@@ -65,3 +65,6 @@ Registro de decisões relevantes. Mais recentes no fim.
     por vez), guarda em `word_alignment.json` (chave = letra + offset) e, enquanto isso ou se
     uma linha falhar, vale a estimativa leve. Extra opcional `[alignment]`;
     `KARAOKE_WORD_ALIGNMENT=false` desliga.
+15. **Letra em texto simples.** Com o alinhador instalado, letra sem tempos é alinhada inteira
+    sobre a faixa de voz inteira (emissões em janelas de 30 s com 2 s de contexto) e vira
+    sincronizada, com tempos de linha e de palavra. Sem o alinhador, continua sem sincronia.

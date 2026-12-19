@@ -186,6 +186,47 @@ describe('LyricsView', () => {
     vi.useRealTimers()
   })
 
+  it('letra em texto simples fica sincronizada quando o alinhamento termina', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const plain: Lyrics = {
+      ...synced,
+      synced: false,
+      lines: [
+        { time_ms: null, text: 'Primeira' },
+        { time_ms: null, text: 'Segunda' },
+      ],
+      word_timing: 'aligning',
+    }
+    const audio = setup(async () => json(plain))
+    expect(await screen.findByTestId('word-timing')).toHaveTextContent('alinhando palavras')
+    expect(activeText()).toBeNull()
+
+    plain.synced = true
+    plain.word_timing = 'aligned'
+    plain.lines = [
+      {
+        time_ms: 700,
+        text: 'Primeira',
+        words: [{ text: 'Primeira', start_ms: 1000, end_ms: 1500 }],
+      },
+      {
+        time_ms: 2700,
+        text: 'Segunda',
+        words: [{ text: 'Segunda', start_ms: 3000, end_ms: 3500 }],
+      },
+    ]
+    await act(() => vi.advanceTimersByTimeAsync(5100))
+    expect(await screen.findByText('palavras alinhadas')).toBeInTheDocument()
+
+    audio.currentTime = 3.1
+    await act(async () => {
+      audio.dispatchEvent(new Event('seeked'))
+      await new Promise((r) => requestAnimationFrame(() => r(null)))
+    })
+    expect(activeText()).toBe('Segunda')
+    vi.useRealTimers()
+  })
+
   it('"Buscar de novo" pede refresh ao backend', async () => {
     const paths: string[] = []
     setup(async (path) => {

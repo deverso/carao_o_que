@@ -150,17 +150,14 @@ export function LyricsView({ videoId, audioRef }: Props) {
             {SOURCE_LABEL[current.source]} · {current.synced ? 'sincronizada' : 'sem tempos'}
           </span>
         )}
-        {current.synced &&
-          !editing &&
-          current.word_timing &&
-          WORD_TIMING_LABEL[current.word_timing] && (
-            <span
-              data-testid="word-timing"
-              className={`rounded px-1.5 py-0.5 ${current.word_timing === 'aligned' ? 'bg-pink-900/70 text-pink-200' : 'bg-neutral-800 text-neutral-300'}`}
-            >
-              {WORD_TIMING_LABEL[current.word_timing]}
-            </span>
-          )}
+        {!editing && current.word_timing && WORD_TIMING_LABEL[current.word_timing] && (
+          <span
+            data-testid="word-timing"
+            className={`rounded px-1.5 py-0.5 ${current.word_timing === 'aligned' ? 'bg-pink-900/70 text-pink-200' : 'bg-neutral-800 text-neutral-300'}`}
+          >
+            {WORD_TIMING_LABEL[current.word_timing]}
+          </span>
+        )}
         {current.synced && !editing && current.auto_offset_ms !== null && (
           <span
             className="rounded bg-emerald-900/70 px-1.5 py-0.5 text-emerald-200"
