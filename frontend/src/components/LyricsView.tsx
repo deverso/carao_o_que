@@ -32,9 +32,18 @@ const SOURCE_LABEL: Record<Lyrics['source'], string> = {
 interface Props {
   videoId: string
   audioRef: RefObject<HTMLAudioElement | null>
+  /** Tela cheia: letra grande ocupando a tela, barra de ajustes por cima. */
+  fullscreen?: boolean
+  /** Em tela cheia, a barra de ajustes só aparece quando o mouse mexe. */
+  toolbarVisible?: boolean
 }
 
-export function LyricsView({ videoId, audioRef }: Props) {
+export function LyricsView({
+  videoId,
+  audioRef,
+  fullscreen = false,
+  toolbarVisible = true,
+}: Props) {
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
   const [editing, setEditing] = useState(false)
   const [offsetMs, setOffsetMs] = useState(() => loadOffset(videoId))
@@ -119,8 +128,14 @@ export function LyricsView({ videoId, audioRef }: Props) {
   const toolbarButton = 'rounded px-2 py-1 hover:bg-neutral-800'
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-300">
+    <div className={`flex flex-col gap-3 ${fullscreen ? 'h-full' : ''}`}>
+      <div
+        data-testid="lyrics-toolbar"
+        aria-hidden={!toolbarVisible || undefined}
+        className={`flex flex-wrap items-center gap-2 text-xs text-neutral-300 transition-opacity duration-300 ${
+          fullscreen ? 'absolute inset-x-0 top-28 z-20 bg-black/60 px-6 py-2 text-sm' : ''
+        } ${toolbarVisible ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+      >
         {current.source !== 'none' && (
           <span className="rounded bg-neutral-800 px-1.5 py-0.5">
             {SOURCE_LABEL[current.source]} · {current.synced ? 'sincronizada' : 'sem tempos'}
@@ -211,7 +226,9 @@ export function LyricsView({ videoId, audioRef }: Props) {
           active={active}
           activeWord={activeWord}
           onLineClick={(line) => seekTo(line.time_ms)}
-          className="max-h-80 py-24 text-2xl"
+          className={
+            fullscreen ? 'h-full py-[40vh] text-5xl leading-tight' : 'max-h-80 py-24 text-2xl'
+          }
         />
       )}
     </div>

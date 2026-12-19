@@ -1,0 +1,93 @@
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { IDLE_AFTER_MS } from '../hooks/useActivity'
+import type { QueueItem } from '../queue/queue'
+import { json, stubFetch } from '../test/api'
+import { Preview } from './Preview'
+
+// A caixa de debug (temporária) não interessa aqui.
+vi.mock('../debug/LyricsDebug', () => ({ LyricsDebug: () => null }))
+
+const ID = 'dQw4w9WgXcQ'
+
+const item: QueueItem = {
+  videoId: ID,
+  url: 'u',
+  track: {
+    video_id: ID,
+    status: 'ready',
+    progress: 1,
+    message: null,
+    error: null,
+    cached: true,
+    metadata: null,
+    audio_url: '/media/x.wav',
+    cover_url: null,
+  },
+}
+
+const lyrics = {
+  video_id: ID,
+  source: 'lrclib',
+  synced: true,
+  offset_ms: 0,
+  lines: [{ time_ms: 1000, text: 'Primeira' }],
+  raw: null,
+  auto_offset_ms: null,
+  auto_offset_confidence: null,
+}
+
+// O jsdom não tem tela cheia: simula a API do navegador.
+function fakeFullscreen() {
+  let element: Element | null = null
+  Object.defineProperty(document, 'fullscreenElement', {
+    configurable: true,
+    get: () => element,
+  })
+  HTMLElement.prototype.requestFullscreen = function (this: HTMLElement) {
+    element = this as Element
+    document.dispatchEvent(new Event('fullscreenchange'))
+    return Promise.resolve()
+  }
+  document.exitFullscreen = () => {
+    element = null
+    document.dispatchEvent(new Event('fullscreenchange'))
+    return Promise.resolve()
+  }
+}
+
+const bar = () => screen.getByTestId('player-bar')
+const toolbar = () => screen.getByTestId('lyrics-toolbar')
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  fakeFullscreen()
+  stubFetch(() => json(lyrics))
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+describe('Preview — tela cheia', () => {
+  it('abre em tela cheia e esconde os controles com o mouse parado', async () => {
+    render(<Preview item={item} />)
+    await screen.findByText('Primeira')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tela cheia' }))
+    expect(screen.getByRole('button', { name: 'Sair da tela cheia' })).toBeInTheDocument()
+    expect(bar()).not.toHaveAttribute('aria-hidden')
+
+    await act(() => vi.advanceTimersByTimeAsync(IDLE_AFTER_MS + 100))
+    expect(bar()).toHaveAttribute('aria-hidden', 'true')
+    expect(toolbar()).toHaveAttribute('aria-hidden', 'true')
+
+    fireEvent.mouseMove(document)
+    expect(bar()).not.toHaveAttribute('aria-hidden')
+    expect(toolbar()).not.toHaveAttribute('aria-hidden')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sair da tela cheia' }))
+    await act(() => vi.advanceTimersByTimeAsync(IDLE_AFTER_MS + 100))
+    expect(bar()).not.toHaveAttribute('aria-hidden') // fora da tela cheia, sempre visível
+  })
+})
