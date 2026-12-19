@@ -30,6 +30,8 @@ function control(patch: Partial<MicControl> = {}): MicControl {
     waitingGesture: false,
     error: null,
     readNote: () => null,
+    setTuneReference: vi.fn(),
+    tuneFailed: false,
     ...patch,
   }
 }
@@ -115,5 +117,39 @@ describe('MicControls', () => {
       />,
     )
     expect(screen.getByRole('alert')).toHaveTextContent('Microfone não encontrado.')
+  })
+
+  it('liga, desliga e ajusta a afinação suave', () => {
+    const mic = control()
+    render(<MicControls mic={mic} levels={levels()} />)
+    const tune = screen.getByRole('checkbox', { name: 'Afinação suave' })
+    expect(tune).toBeChecked()
+    expect(screen.getByText('40%')).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('slider', { name: /Intensidade/ }), {
+      target: { value: '55' },
+    })
+    expect(mic.update).toHaveBeenLastCalledWith({ tuneStrength: 0.55 })
+    fireEvent.click(tune)
+    expect(mic.update).toHaveBeenLastCalledWith({ tune: false })
+  })
+
+  it('sem afinação, some o controle de intensidade', () => {
+    render(
+      <MicControls
+        mic={control({ settings: { ...DEFAULT_SETTINGS, tune: false } })}
+        levels={levels()}
+      />,
+    )
+    expect(screen.queryByRole('slider', { name: /Intensidade/ })).toBeNull()
+  })
+
+  it('avisa quando a afinação não carrega', () => {
+    render(
+      <MicControls
+        mic={control({ settings: { ...DEFAULT_SETTINGS, enabled: true }, tuneFailed: true })}
+        levels={levels()}
+      />,
+    )
+    expect(screen.getByText(/afinação suave não funciona/)).toBeInTheDocument()
   })
 })

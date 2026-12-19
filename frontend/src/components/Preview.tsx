@@ -6,6 +6,7 @@ import { useTopReveal } from '../hooks/useTopReveal'
 import { useKeepAwake } from '../hooks/useKeepAwake'
 import { usePlaybackReporter } from '../lyrics/usePlaybackReporter'
 import { useMic } from '../mic/useMic'
+import { useTuneReference } from '../mic/useTuneReference'
 import type { QueueItem } from '../queue/queue'
 import { postScore } from '../api/client'
 import type { ScoreResult } from '../api/types'
@@ -99,6 +100,13 @@ export function Preview({
     enabled: !!track?.audio_url && !videoUrl,
     micLive: mic.live,
     readNote: mic.readNote,
+  })
+  // A afinação suave puxa para a nota da voz original (a pontuação ouve a voz sem afinar).
+  useTuneReference({
+    mediaRef: audioRef,
+    active: mic.live && mic.settings.tune,
+    referenceAt: scoring.referenceAt,
+    setReference: mic.setTuneReference,
   })
 
   function finishSong() {

@@ -13,6 +13,10 @@ export interface MicControl {
   error: string | null
   /** Nota cantada agora (MIDI) para a pontuação; null sem microfone ou em silêncio. */
   readNote: () => number | null
+  /** Nota da melodia original agora (MIDI), para onde a afinação suave puxa. */
+  setTuneReference: (midi: number | null) => void
+  /** A afinação suave não pôde ser carregada neste navegador. */
+  tuneFailed: boolean
 }
 
 const GESTURES = ['pointerdown', 'keydown'] as const
@@ -44,6 +48,7 @@ export function useMic(
   const [live, setLive] = useState(false)
   const [waitingGesture, setWaitingGesture] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [tuneFailed, setTuneFailed] = useState(false)
   const engineRef = useRef<MicEngine | null>(null)
   const createRef = useRef(createEngine)
 
@@ -120,6 +125,18 @@ export function useMic(
   useEffect(() => {
     if (enabled) engineRef.current?.setCompressor(compressor)
   }, [enabled, compressor])
+  const { tune, tuneStrength } = settings
+  useEffect(() => {
+    const engine = engineRef.current
+    if (!enabled || !engine) return
+    let cancelled = false
+    void engine.setTune(tune, tuneStrength).then(() => {
+      if (!cancelled) setTuneFailed(engine.tuneFailed)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [enabled, tune, tuneStrength])
 
   // Fecha tudo ao sair do player.
   useEffect(
@@ -135,5 +152,19 @@ export function useMic(
     [live, waitingGesture],
   )
 
-  return { settings, update, devices, live, waitingGesture, error, readNote }
+  const setTuneReference = useCallback((midi: number | null) => {
+    engineRef.current?.setTuneReference(midi)
+  }, [])
+
+  return {
+    settings,
+    update,
+    devices,
+    live,
+    waitingGesture,
+    error,
+    readNote,
+    setTuneReference,
+    tuneFailed,
+  }
 }

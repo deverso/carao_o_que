@@ -14,6 +14,8 @@ export interface ScoringState {
   feedback: { label: Feedback; id: number } | null
   /** Resumo da música até agora (chamado no fim). */
   summary: () => ScoreSummary | null
+  /** Nota da voz original no instante (MIDI), ou null em pausa/sem melodia. */
+  referenceAt: (timeS: number) => number | null
 }
 
 /** Ouve o microfone enquanto a música toca e compara com a melodia da voz original. */
@@ -98,5 +100,15 @@ export function useScoring({
     return entry && entry.videoId === videoId ? entry.scorer.summary() : null
   }, [videoId])
 
-  return { available: current !== null, feedback, summary }
+  const melodyRef = useRef<Melody | null>(null)
+  useEffect(() => {
+    melodyRef.current = current
+  }, [current])
+  const referenceAt = useCallback((timeS: number) => {
+    const m = melodyRef.current
+    if (!m) return null
+    return m.notes[Math.round((timeS * 1000) / m.hop_ms)] ?? null
+  }, [])
+
+  return { available: current !== null, feedback, summary, referenceAt }
 }

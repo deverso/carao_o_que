@@ -82,3 +82,14 @@ describe('nível automático do microfone', () => {
     expect(autoGainDb(0, -19)).toBe(AUTO_MIN_DB)
   })
 })
+
+describe('afinação suave nas configurações', () => {
+  it('vem ligada a 40% e limita a intensidade', () => {
+    localStorage.clear()
+    expect(loadSettings()).toMatchObject({ tune: true, tuneStrength: 0.4 })
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ tune: false, tuneStrength: 5 }))
+    expect(loadSettings()).toMatchObject({ tune: false, tuneStrength: 0.8 })
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ tuneStrength: 'muito' }))
+    expect(loadSettings().tuneStrength).toBe(0.4)
+  })
+})

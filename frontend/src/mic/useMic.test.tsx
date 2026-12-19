@@ -15,6 +15,9 @@ function fakeEngine() {
     setAutoTarget: vi.fn(),
     setPreset: vi.fn(),
     setCompressor: vi.fn(),
+    setTune: vi.fn(() => Promise.resolve()),
+    setTuneReference: vi.fn(),
+    tuneFailed: false,
   }
 }
 
@@ -34,6 +37,8 @@ describe('useMic', () => {
     expect(engine.start).toHaveBeenCalledWith('usb')
     expect(engine.setPreset).toHaveBeenCalledWith('light')
     expect(engine.setCompressor).toHaveBeenCalledWith(true)
+    // Afinação suave ligada por padrão, a 40%.
+    expect(engine.setTune).toHaveBeenCalledWith(true, 0.4)
     expect(JSON.parse(localStorage.getItem(SETTINGS_KEY)!)).toMatchObject({
       enabled: true,
       deviceId: 'usb',
@@ -46,6 +51,11 @@ describe('useMic', () => {
     expect(engine.setPreset).toHaveBeenLastCalledWith('stage')
     // Sem volume automático, o microfone fica só com o ajuste manual.
     expect(engine.setAutoTarget).toHaveBeenLastCalledWith(null)
+
+    act(() => result.current.update({ tune: false }))
+    expect(engine.setTune).toHaveBeenLastCalledWith(false, 0.4)
+    act(() => result.current.setTuneReference(64))
+    expect(engine.setTuneReference).toHaveBeenLastCalledWith(64)
 
     act(() => result.current.update({ enabled: false }))
     expect(engine.stop).toHaveBeenCalled()

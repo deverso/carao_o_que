@@ -72,7 +72,14 @@ export interface MicSettings {
    * gravação original. Desligado, só valem os sliders.
    */
   autoLevel: boolean
+  /** Afinação suave: puxa a voz de leve para a nota certa. */
+  tune: boolean
+  /** Quanto a afinação corrige, de 0 a 1 (0,4 = 40% da distância até a nota). */
+  tuneStrength: number
 }
+
+export const TUNE_STRENGTH_MIN = 0.1
+export const TUNE_STRENGTH_MAX = 0.8
 
 export const DEFAULT_SETTINGS: MicSettings = {
   enabled: false,
@@ -80,6 +87,8 @@ export const DEFAULT_SETTINGS: MicSettings = {
   preset: 'light',
   compressor: true,
   autoLevel: true,
+  tune: true,
+  tuneStrength: 0.4,
 }
 
 export const SETTINGS_KEY = 'cara-o-que:mic'
@@ -99,6 +108,11 @@ export function loadSettings(storage: Storage = localStorage): MicSettings {
     preset: PRESETS.some((p) => p.id === raw.preset) ? (raw.preset as PresetId) : d.preset,
     compressor: typeof raw.compressor === 'boolean' ? raw.compressor : d.compressor,
     autoLevel: typeof raw.autoLevel === 'boolean' ? raw.autoLevel : d.autoLevel,
+    tune: typeof raw.tune === 'boolean' ? raw.tune : d.tune,
+    tuneStrength:
+      typeof raw.tuneStrength === 'number' && Number.isFinite(raw.tuneStrength)
+        ? Math.min(TUNE_STRENGTH_MAX, Math.max(TUNE_STRENGTH_MIN, raw.tuneStrength))
+        : d.tuneStrength,
   }
 }
 
