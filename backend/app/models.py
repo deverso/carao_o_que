@@ -91,3 +91,22 @@ class HealthResponse(BaseModel):
     ffmpeg: ToolStatus
     separation: SeparationStatus
     cache_dir: str
+
+
+class SearchResult(BaseModel):
+    video_id: str
+    title: str
+    channel: str | None = None
+    duration_s: float | None = None
+    thumbnail_url: str
+    source_url: str
+
+
+class SearchResponse(BaseModel):
+    query: str
+    results: list[SearchResult]
+
+
+class NetworkInfo(BaseModel):
+    # IPv4 (ou hostname) pelo qual o celular alcança este PC na LAN; None se não detectado.
+    lan_ip: str | None = None

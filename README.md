@@ -71,8 +71,26 @@ Invoke-RestMethod http://127.0.0.1:8000/api/tracks/VIDEO_ID/lyrics
 start http://127.0.0.1:8000/api/tracks/VIDEO_ID/audio
 ```
 
+## Celular: QR Code e busca de músicas
+
+Com backend e frontend rodando, a página inicial (http://localhost:5173) mostra um **QR Code**.
+Aponte a câmera do celular (no mesmo Wi-Fi) e abra a tela `/remote`:
+
+1. Copie o nome da música no SoundCloud e cole na busca.
+2. A lista mostra, enquanto você digita, os vídeos do YouTube com nome parecido (capa, título, canal e duração).
+3. Toque em **Adicionar**: o backend baixa o áudio e separa os vocais (`/api/tracks/process`) e a tela mostra o andamento até ficar **pronta**.
+
+Se o celular não abrir a página: confira o Wi-Fi, libere o Node.js no Firewall do Windows (rede privada) e,
+se o QR Code sair com o IP errado (VPN, WSL, várias placas de rede), defina `KARAOKE_LAN_HOST` em `backend/.env`.
+
+| Método | Rota | Descrição |
+| --- | --- | --- |
+| GET | `/api/search?q=...` | Busca no YouTube (2 a 120 letras). Só traz vídeos que o `/process` aceita (sem lives nem acima do limite de duração). 502 se o YouTube falhar |
+| GET | `/api/network` | `{"lan_ip": "192.168.0.10"}`: IP do PC na rede (ou `KARAOKE_LAN_HOST`); `null` se não detectado |
+
 ## Configuração
 
 Variáveis com prefixo `KARAOKE_` (ou `backend/.env`, veja `backend/.env.example`):
 `KARAOKE_CACHE_DIR`, `KARAOKE_DEMUCS_MODEL`, `KARAOKE_DEMUCS_DEVICE` (`auto|cuda|mps|cpu`),
-`KARAOKE_DEMUCS_TIMEOUT_S`, `KARAOKE_MAX_DURATION_S`, `KARAOKE_LRCLIB_BASE_URL`.
+`KARAOKE_DEMUCS_TIMEOUT_S`, `KARAOKE_MAX_DURATION_S`, `KARAOKE_LRCLIB_BASE_URL`, `KARAOKE_LAN_HOST`,
+`KARAOKE_SEARCH_LIMIT`, `KARAOKE_SEARCH_CACHE_TTL_S`.

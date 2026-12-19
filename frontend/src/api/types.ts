@@ -63,3 +63,21 @@ export interface HealthResponse {
   separation: SeparationStatus
   cache_dir: string
 }
+
+export interface SearchResult {
+  video_id: string
+  title: string
+  channel: string | null
+  duration_s: number | null
+  thumbnail_url: string
+  source_url: string
+}
+
+export interface SearchResponse {
+  query: string
+  results: SearchResult[]
+}
+
+export interface NetworkInfo {
+  lan_ip: string | null
+}

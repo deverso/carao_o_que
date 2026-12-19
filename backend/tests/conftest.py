@@ -3,6 +3,7 @@ from __future__ import annotations
 import threading
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -63,6 +64,24 @@ class FakeSeparator:
         return "cpu"
 
 
+def search_entry(video_id: str, title: str, duration: float | None = 200.0, **extra: Any) -> dict:
+    """Entrada no formato `extract_flat` do yt-dlp."""
+    return {"id": video_id, "title": title, "duration": duration, "channel": "Canal", **extra}
+
+
+class FakeSearcher:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, int]] = []
+        self.entries: list[dict] = []
+        self.fail_with: Exception | None = None
+
+    def search(self, query: str, count: int) -> list[dict]:
+        self.calls.append((query, count))
+        if self.fail_with:
+            raise self.fail_with
+        return self.entries
+
+
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
     return Settings(cache_dir=tmp_path / "cache", lrclib_base_url="https://lrclib.test")
@@ -79,8 +98,18 @@ def separator() -> FakeSeparator:
 
 
 @pytest.fixture
-def services(settings: Settings, downloader: FakeDownloader, separator: FakeSeparator) -> Services:
-    return build_services(settings, downloader=downloader, separator=separator)
+def searcher() -> FakeSearcher:
+    return FakeSearcher()
+
+
+@pytest.fixture
+def services(
+    settings: Settings,
+    downloader: FakeDownloader,
+    separator: FakeSeparator,
+    searcher: FakeSearcher,
+) -> Services:
+    return build_services(settings, downloader=downloader, separator=separator, searcher=searcher)
 
 
 @pytest.fixture

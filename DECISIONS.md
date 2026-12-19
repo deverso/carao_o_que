@@ -39,3 +39,29 @@ Registro de decisões relevantes. Mais recentes no fim.
 11. **Limite de duração (20 min por padrão)** para evitar baixar lives ou mixes por engano.
 12. **Ferramentas:** ruff (lint + format) e pytest com pytest-asyncio; ESLint (flat config) +
     typescript-eslint, Prettier, Vitest + Testing Library, Tailwind v4 via `@tailwindcss/vite`.
+
+## 2026-12-19 — Busca de músicas e QR Code para o celular
+
+1. **Tela do celular em `/remote`, sem roteador.** `main.tsx` escolhe a página pelo caminho. A
+   `/sync/:sessionId` da Fase 3 (letra + controles) deve absorver essa tela.
+2. **Busca via `yt-dlp` `ytsearchN:` com `extract_flat`.** Rápida e sem chave de API. Descarta lives
+   (sem duração), vídeos acima de `max_duration_s` (o `/process` recusaria), ids inválidos e
+   duplicados; pede `limit + 8` resultados para sobrar depois do filtro. Cache em memória por
+   consulta normalizada (TTL de 10 min); falhas não entram no cache.
+3. **"Nome parecido" = relevância do próprio YouTube**, que já tolera erro de digitação e acento.
+   Sem ranking fuzzy local. No frontend: debounce de 350 ms, `AbortController` e uma resposta antiga
+   nunca sobrescreve a nova; a lista anterior fica na tela (esmaecida) enquanto a nova carrega.
+4. **SoundCloud é só a origem do texto**: a pessoa copia o nome de lá e cola na busca. Nenhuma
+   consulta ao SoundCloud.
+5. **IP da LAN no backend, QR Code no frontend.** `GET /api/network` usa um socket UDP "conectado"
+   (só escolhe a interface da rota padrão; não envia pacote), com fallback para o hostname e override
+   `KARAOKE_LAN_HOST`. O frontend monta `protocolo://IP:porta/remote` com a porta de
+   `window.location` (a do Vite, que já usa `host: true` e repassa `/api`) e desenha o QR com
+   `qrcode.react`.
+6. **Adicionar música = `POST /api/tracks/process` já existente** + consulta de
+   `/api/tracks/{id}/status` a cada 1,5 s até `ready`/`error`. Fila de reprodução, reordenação e
+   tocar ficam para as Fases 2 e 3.
+7. **Contratos novos** (`SearchResult`, `SearchResponse`, `NetworkInfo`) espelhados em
+   `frontend/src/api/types.ts`.
+8. **`App.test.tsx`**: a página inicial agora também chama `/api/network`, então o mock de `fetch`
+   passou a responder por rota (uma `Response` nova por chamada). As asserções são as mesmas.

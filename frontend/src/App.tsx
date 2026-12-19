@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getHealth } from './api/client'
 import type { HealthResponse, ToolStatus } from './api/types'
+import ConnectPhone from './components/ConnectPhone'
 
 type State =
   { kind: 'loading' } | { kind: 'ok'; health: HealthResponse } | { kind: 'error'; message: string }
@@ -92,6 +93,8 @@ export default function App() {
           )}
         </section>
       )}
+
+      <ConnectPhone />
     </main>
   )
 }

@@ -35,6 +35,13 @@ class Settings(BaseSettings):
     # Limite de duração aceito para um vídeo (evita baixar lives/mixes de horas).
     max_duration_s: int = 60 * 20
 
+    # Busca de músicas no YouTube (celular).
+    search_limit: int = 10
+    search_cache_ttl_s: float = 60 * 10
+
+    # IP/hostname do PC na LAN para o QR Code. Vazio = detecta automaticamente.
+    lan_host: str | None = None
+
 
 @lru_cache
 def get_settings() -> Settings:
