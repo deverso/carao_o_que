@@ -80,3 +80,19 @@ Registro de decisões relevantes. Mais recentes no fim.
     ainda aparece, com um aviso. No frontend, debounce de 350 ms, teclado (↑ ↓ Enter Esc) e,
     com o campo vazio e focado, a lista das músicas já processadas. Colar uma URL continua
     indo direto para a fila.
+
+## 2026-12-19 — QR Code e tela do celular
+
+17. **Tela do celular em `/remote`, sem roteador.** `main.tsx` escolhe a página pelo caminho. A
+    `/sync/:sessionId` da Fase 3 (letra + controles) deve absorver essa tela. Ela usa a mesma
+    `GET /api/search` da página inicial (músicas em cache primeiro, depois YouTube); resultados
+    do YouTube acima de `max_duration_s` são descartados, porque o `/process` os recusaria.
+18. **SoundCloud é só a origem do texto**: a pessoa copia o nome de lá e cola na busca. Nenhuma
+    consulta ao SoundCloud.
+19. **IP da LAN no backend, QR Code no frontend.** `GET /api/network` usa um socket UDP
+    "conectado" (só escolhe a interface da rota padrão; não envia pacote), com fallback para o
+    hostname e override `KARAOKE_LAN_HOST`. O frontend monta `protocolo://IP:porta/remote` com a
+    porta de `window.location` (a do Vite, que já usa `host: true` e repassa `/api`) e desenha o
+    QR com `qrcode.react`.
+20. **Adicionar música no celular = `POST /api/tracks/process`** + consulta de
+    `/api/tracks/{id}/status` a cada 1,5 s até `ready`/`error`.

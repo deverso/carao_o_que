@@ -41,5 +41,7 @@ def build_services(
     vocals = VocalActivityService(cache)
     alignment = WordAlignmentService(cache, vocals.vocals) if settings.word_alignment else None
     lyrics = LyricsService(cache, lrclib or LrclibClient(settings), vocals, alignment)
-    search = SearchService(cache, searcher or YtDlpSearcher())
+    search = SearchService(
+        cache, searcher or YtDlpSearcher(), max_duration_s=settings.max_duration_s
+    )
     return Services(settings=settings, cache=cache, jobs=jobs, lyrics=lyrics, search=search)

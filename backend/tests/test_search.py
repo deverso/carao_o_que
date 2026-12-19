@@ -118,6 +118,15 @@ def test_youtube_failure_still_returns_cache(search_client, searcher):
     assert body["youtube_error"]
 
 
+def test_youtube_results_over_max_duration_are_dropped(search_client, searcher, settings):
+    searcher.results = [
+        SearchResult(video_id=YT_ID, title="Mix 3 horas", duration_s=settings.max_duration_s + 1),
+        SearchResult(video_id="eeeeeeeeeee", title="Música", duration_s=200),
+    ]
+    body = search_client.get("/api/search", params={"q": "mix"}).json()
+    assert [r["video_id"] for r in body["youtube"]] == ["eeeeeeeeeee"]
+
+
 def test_limit_is_validated(search_client):
     assert search_client.get("/api/search", params={"q": "x", "limit": 0}).status_code == 422
     assert search_client.get("/api/search", params={"q": "x", "limit": 50}).status_code == 422

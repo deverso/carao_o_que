@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDuration, looksLikeUrl } from './search'
+import { looksLikeUrl } from './search'
 
 describe('looksLikeUrl', () => {
   it.each([
@@ -14,12 +14,4 @@ describe('looksLikeUrl', () => {
     'trata %s como busca',
     (value) => expect(looksLikeUrl(value)).toBe(false),
   )
-})
-
-describe('formatDuration', () => {
-  it('formata minutos e horas', () => {
-    expect(formatDuration(245)).toBe('4:05')
-    expect(formatDuration(3725)).toBe('1:02:05')
-    expect(formatDuration(null)).toBeNull()
-  })
 })

@@ -95,3 +95,7 @@ export interface HealthResponse {
   separation: SeparationStatus
   cache_dir: string
 }
+
+export interface NetworkInfo {
+  lan_ip: string | null
+}
