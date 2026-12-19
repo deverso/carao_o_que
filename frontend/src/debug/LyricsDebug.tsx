@@ -5,7 +5,7 @@ import {
   chooseLrclibCandidate,
   type LyricsDebugInfo,
   type SourceInfo,
-} from './lyricsDebug'
+} from './lyricsDebugApi'
 
 function fmtDuration(s: number | null): string {
   if (s == null) return '?'
