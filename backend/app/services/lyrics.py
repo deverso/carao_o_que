@@ -1,0 +1,152 @@
+"""Letras: busca automática no LRCLIB e override manual, com cache em disco."""
+
+from __future__ import annotations
+
+import logging
+import re
+from typing import Any
+
+import httpx
+
+from app.config import Settings
+from app.lrc import ParsedLyrics, parse_lyrics
+from app.models import LyricLine, Lyrics, LyricsSource, TrackMetadata
+from app.services.cache import LYRICS_FILE, MANUAL_LYRICS_FILE, TrackCache
+
+log = logging.getLogger(__name__)
+
+# Sufixos comuns em títulos do YouTube que atrapalham a busca.
+_NOISE = re.compile(
+    r"[\(\[][^\)\]]*(official|oficial|video|vídeo|clipe|lyric|letra|audio|áudio|"
+    r"hd|4k|remaster|live|ao vivo|visualizer|mv)[^\)\]]*[\)\]]",
+    re.IGNORECASE,
+)
+_FEAT = re.compile(r"\s+(feat\.?|ft\.?|part\.?)\s+.*$", re.IGNORECASE)
+
+
+def guess_artist_title(meta: TrackMetadata) -> tuple[str | None, str]:
+    """Usa artist/track do yt-dlp quando existem; senão tenta 'Artista - Título'."""
+    if meta.artist and meta.track:
+        return meta.artist.split(",")[0].strip(), meta.track.strip()
+
+    title = _NOISE.sub("", meta.title)
+    title = re.sub(r"\s{2,}", " ", title).strip(" -|")
+    for sep in (" - ", " – ", " — ", " | "):
+        if sep in title:
+            artist, song = title.split(sep, 1)
+            return artist.strip(), _FEAT.sub("", song).strip()
+
+    channel = meta.channel or meta.artist
+    if channel:
+        channel = re.sub(r"\s*(- Topic|VEVO|Official)$", "", channel, flags=re.IGNORECASE).strip()
+    return channel, _FEAT.sub("", title).strip()
+
+
+def to_lyrics(video_id: str, source: LyricsSource, parsed: ParsedLyrics, raw: str) -> Lyrics:
+    return Lyrics(
+        video_id=video_id,
+        source=source,
+        synced=parsed.synced,
+        offset_ms=parsed.offset_ms,
+        lines=[LyricLine(time_ms=line.time_ms, text=line.text) for line in parsed.lines],
+        raw=raw,
+    )
+
+
+def empty_lyrics(video_id: str) -> Lyrics:
+    return Lyrics(video_id=video_id, source=LyricsSource.none, synced=False, lines=[])
+
+
+class LrclibClient:
+    def __init__(self, settings: Settings, transport: httpx.AsyncBaseTransport | None = None):
+        self.settings = settings
+        self.transport = transport
+
+    def _client(self) -> httpx.AsyncClient:
+        return httpx.AsyncClient(
+            base_url=self.settings.lrclib_base_url,
+            timeout=self.settings.lrclib_timeout_s,
+            headers={"User-Agent": self.settings.http_user_agent},
+            transport=self.transport,
+        )
+
+    async def find(
+        self, artist: str | None, title: str, duration_s: float | None
+    ) -> dict[str, Any] | None:
+        async with self._client() as client:
+            if artist:
+                params: dict[str, Any] = {"artist_name": artist, "track_name": title}
+                if duration_s:
+                    params["duration"] = round(duration_s)
+                resp = await client.get("/api/get", params=params)
+                if resp.status_code == 200:
+                    return resp.json()
+                if resp.status_code != 404:
+                    resp.raise_for_status()
+
+            query = f"{artist} {title}" if artist else title
+            resp = await client.get("/api/search", params={"q": query})
+            resp.raise_for_status()
+            results: list[dict[str, Any]] = resp.json()
+
+        candidates = [r for r in results if r.get("syncedLyrics") or r.get("plainLyrics")]
+        if not candidates:
+            return None
+        if duration_s:
+            # Prefere letras sincronizadas e com duração próxima (±10 s).
+            def score(r: dict[str, Any]) -> tuple[int, float]:
+                delta = abs((r.get("duration") or 0) - duration_s)
+                return (0 if r.get("syncedLyrics") and delta <= 10 else 1, delta)
+
+            candidates.sort(key=score)
+        else:
+            candidates.sort(key=lambda r: 0 if r.get("syncedLyrics") else 1)
+        return candidates[0]
+
+
+class LyricsService:
+    def __init__(self, cache: TrackCache, client: LrclibClient) -> None:
+        self.cache = cache
+        self.client = client
+
+    def _load_cached(self, video_id: str) -> Lyrics | None:
+        data = self.cache.read_json(video_id, LYRICS_FILE)
+        return Lyrics.model_validate(data) if data else None
+
+    async def get(self, video_id: str, meta: TrackMetadata, refresh: bool = False) -> Lyrics:
+        cached = self._load_cached(video_id)
+        if cached and cached.source == LyricsSource.manual:
+            return cached  # override manual sempre vence
+        if cached and not refresh:
+            return cached
+
+        artist, title = guess_artist_title(meta)
+        log.info("LRCLIB: buscando artista=%r título=%r", artist, title)
+        try:
+            found = await self.client.find(artist, title, meta.duration_s)
+        except httpx.HTTPError as exc:
+            log.warning("LRCLIB indisponível: %s", exc)
+            return cached or empty_lyrics(video_id)
+
+        if not found:
+            log.info("LRCLIB: sem letra para %s", video_id)
+            lyrics = empty_lyrics(video_id)
+        else:
+            raw = found.get("syncedLyrics") or found.get("plainLyrics") or ""
+            parsed = parse_lyrics(raw, "lrc" if found.get("syncedLyrics") else "text")
+            lyrics = to_lyrics(video_id, LyricsSource.lrclib, parsed, raw)
+        self.cache.write_json(video_id, LYRICS_FILE, lyrics.model_dump(mode="json"))
+        return lyrics
+
+    def save_manual(self, video_id: str, content: str, fmt: str = "auto") -> Lyrics:
+        parsed = parse_lyrics(content, fmt)
+        lyrics = to_lyrics(video_id, LyricsSource.manual, parsed, content)
+        base = self.cache.ensure_dir(video_id)
+        (base / MANUAL_LYRICS_FILE).write_text(content, encoding="utf-8")
+        self.cache.write_json(video_id, LYRICS_FILE, lyrics.model_dump(mode="json"))
+        return lyrics
+
+    def clear_manual(self, video_id: str) -> None:
+        base = self.cache.dir_for(video_id)
+        (base / MANUAL_LYRICS_FILE).unlink(missing_ok=True)
+        (base / LYRICS_FILE).unlink(missing_ok=True)

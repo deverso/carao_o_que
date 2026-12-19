@@ -1,0 +1,90 @@
+from __future__ import annotations
+
+import re
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi.responses import FileResponse
+
+from app.api.deps import get_services
+from app.models import Lyrics, LyricsUpdate, ProcessRequest, TrackMetadata, TrackStatus
+from app.services.container import Services
+from app.services.youtube import InvalidYouTubeUrl
+
+router = APIRouter(prefix="/api/tracks", tags=["tracks"])
+
+ServicesDep = Annotated[Services, Depends(get_services)]
+_VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
+
+
+def _check_id(video_id: str) -> str:
+    if not _VIDEO_ID.match(video_id):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "video_id inválido")
+    return video_id
+
+
+def _metadata(services: Services, video_id: str) -> TrackMetadata:
+    meta = services.cache.load(video_id)
+    if meta is None:
+        job = services.jobs.jobs.get(video_id)
+        meta = job.metadata if job else None
+    if meta is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "faixa desconhecida; processe a URL antes")
+    return meta
+
+
+@router.post("/process", response_model=TrackStatus)
+async def process(body: ProcessRequest, services: ServicesDep, response: Response) -> TrackStatus:
+    try:
+        track_status, created = services.jobs.submit(body.url)
+    except InvalidYouTubeUrl as exc:
+        raise HTTPException(422, str(exc)) from exc
+    response.status_code = status.HTTP_202_ACCEPTED if created else status.HTTP_200_OK
+    return track_status
+
+
+@router.get("/{video_id}/status", response_model=TrackStatus)
+async def get_status(video_id: str, services: ServicesDep) -> TrackStatus:
+    track_status = services.jobs.status(_check_id(video_id))
+    if track_status is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "faixa não encontrada")
+    return track_status
+
+
+@router.get("/{video_id}/audio")
+async def get_audio(video_id: str, services: ServicesDep) -> FileResponse:
+    _check_id(video_id)
+    if not services.cache.is_ready(video_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "instrumental ainda não está pronto")
+    # FileResponse do Starlette responde a cabeçalhos Range com 206 (seek no navegador).
+    return FileResponse(services.cache.instrumental_path(video_id), media_type="audio/wav")
+
+
+@router.get("/{video_id}/cover")
+async def get_cover(video_id: str, services: ServicesDep) -> FileResponse:
+    path = services.cache.cover_path(_check_id(video_id))
+    if not path.is_file():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "capa não encontrada")
+    return FileResponse(path, media_type="image/jpeg")
+
+
+@router.get("/{video_id}/lyrics", response_model=Lyrics)
+async def get_lyrics(
+    video_id: str,
+    services: ServicesDep,
+    refresh: Annotated[bool, Query(description="ignora o cache e busca de novo no LRCLIB")] = False,
+) -> Lyrics:
+    meta = _metadata(services, _check_id(video_id))
+    return await services.lyrics.get(video_id, meta, refresh=refresh)
+
+
+@router.put("/{video_id}/lyrics", response_model=Lyrics)
+async def put_lyrics(video_id: str, body: LyricsUpdate, services: ServicesDep) -> Lyrics:
+    _metadata(services, _check_id(video_id))
+    return services.lyrics.save_manual(video_id, body.content, body.format)
+
+
+@router.delete("/{video_id}/lyrics", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_lyrics(video_id: str, services: ServicesDep) -> None:
+    """Remove a letra manual/em cache; o próximo GET volta a consultar o LRCLIB."""
+    services.lyrics.clear_manual(_check_id(video_id))

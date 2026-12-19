@@ -1,0 +1,84 @@
+"""Cache de faixas processadas em data/cache/{video_id}/.
+
+Layout:
+    track.json         metadados; só é gravado quando a faixa fica pronta
+    instrumental.wav   faixa sem voz
+    cover.jpg          capa (thumbnail)
+    source.*           áudio original baixado
+    lyrics.json        letra resolvida (LRCLIB ou manual)
+    lyrics.manual.txt  conteúdo bruto colado pelo usuário
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+from pathlib import Path
+
+from app.models import TrackMetadata
+
+INSTRUMENTAL = "instrumental.wav"
+COVER = "cover.jpg"
+TRACK_FILE = "track.json"
+LYRICS_FILE = "lyrics.json"
+MANUAL_LYRICS_FILE = "lyrics.manual.txt"
+
+
+class TrackCache:
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.root.mkdir(parents=True, exist_ok=True)
+
+    def dir_for(self, video_id: str) -> Path:
+        return self.root / video_id
+
+    def ensure_dir(self, video_id: str) -> Path:
+        path = self.dir_for(video_id)
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    def instrumental_path(self, video_id: str) -> Path:
+        return self.dir_for(video_id) / INSTRUMENTAL
+
+    def cover_path(self, video_id: str) -> Path:
+        return self.dir_for(video_id) / COVER
+
+    def is_ready(self, video_id: str) -> bool:
+        base = self.dir_for(video_id)
+        return (base / TRACK_FILE).is_file() and (base / INSTRUMENTAL).is_file()
+
+    def load(self, video_id: str) -> TrackMetadata | None:
+        if not self.is_ready(video_id):
+            return None
+        data = json.loads((self.dir_for(video_id) / TRACK_FILE).read_text(encoding="utf-8"))
+        return TrackMetadata.model_validate(data)
+
+    def save(self, meta: TrackMetadata) -> None:
+        """Marca a faixa como pronta. Escrita atômica para não deixar JSON pela metade."""
+        self.write_json(meta.video_id, TRACK_FILE, meta.model_dump(mode="json"))
+
+    def write_json(self, video_id: str, name: str, data: object) -> None:
+        target = self.ensure_dir(video_id) / name
+        tmp = target.with_suffix(target.suffix + ".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, target)
+
+    def read_json(self, video_id: str, name: str) -> object | None:
+        path = self.dir_for(video_id) / name
+        if not path.is_file():
+            return None
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    def clear_partial(self, video_id: str) -> None:
+        """Remove restos de um processamento interrompido (mas preserva letra manual)."""
+        base = self.dir_for(video_id)
+        if not base.exists() or self.is_ready(video_id):
+            return
+        for child in base.iterdir():
+            if child.name in (MANUAL_LYRICS_FILE, LYRICS_FILE):
+                continue
+            if child.is_dir():
+                shutil.rmtree(child, ignore_errors=True)
+            else:
+                child.unlink(missing_ok=True)

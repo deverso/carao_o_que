@@ -1,0 +1,41 @@
+# DECISIONS.md
+
+Registro de decisões relevantes. Mais recentes no fim.
+
+## 2026-12-19 — Fase 0 e Fase 1
+
+1. **Monorepo com `backend/` e `frontend/` independentes.** Cada lado tem suas próprias
+   ferramentas (`pyproject.toml` / `package.json`). Sem orquestrador de monorepo na v1.
+2. **Contratos compartilhados por espelho manual.** `backend/app/models.py` (Pydantic) é a fonte;
+   `frontend/src/api/types.ts` espelha. Mudou um, muda o outro e os testes (regra do CLAUDE.MD).
+3. **Proxy do Vite** para `/api` e `/health` → backend em `127.0.0.1:8000`. O frontend usa URLs
+   relativas, então não há CORS no desenvolvimento e o celular (Fase 3) acessa tudo pela porta do
+   Vite. CORS fica liberado para `localhost:5173` caso o frontend chame o backend direto.
+4. **Cache em `data/cache/{video_id}/`** na raiz do repo (configurável). Uma faixa só conta como
+   cache hit quando `track.json` **e** `instrumental.wav` existem; `track.json` é escrito por
+   último e de forma atômica. Diretórios parciais são limpos antes de reprocessar, preservando a
+   letra manual.
+5. **Jobs em memória + `asyncio.Lock` (uma faixa por vez).** Demucs ocupa a GPU/CPU inteira;
+   paralelizar só pioraria. O estado em andamento se perde ao reiniciar o backend, mas o cache
+   pronto persiste. Máquina de estados explícita (`ALLOWED_TRANSITIONS` em `jobs.py`), com
+   `error -> queued` para nova tentativa.
+6. **Demucs via subprocesso (`python -m demucs --two-stems vocals`).** Isola a memória de GPU e
+   permite repetir na CPU se a GPU falhar (ex.: falta de VRAM), com log de aviso. Dispositivo
+   `auto` = CUDA > MPS > CPU. Modelo padrão `htdemucs`. Demucs ≥ 4.1 (não depende mais de
+   torchaudio para salvar WAV). Fica num extra opcional `[separation]` porque o PyTorch é pesado e
+   a versão com CUDA precisa ser instalada do índice do PyTorch.
+7. **`yt-dlp[default,deno]`.** O YouTube passou a exigir um runtime JavaScript para extrair os
+   formatos; o extra `deno` instala o binário via pip. `node` também é aceito como alternativa.
+   O `/health` informa qual runtime foi encontrado.
+8. **Áudio servido como WAV com `FileResponse`.** O Starlette responde `Range` com 206, o que
+   basta para seek no `<audio>`. WAV é grande mas é tráfego local; converter para Opus/MP3 fica
+   para depois se a LAN do celular precisar.
+9. **Letras: manual > cache > LRCLIB.** Busca `/api/get` (artista + título + duração) e cai para
+   `/api/search`, preferindo letra sincronizada com duração a ±10 s. Artista/título vêm dos campos
+   `artist`/`track` do yt-dlp ou do padrão "Artista - Título" com limpeza de sufixos
+   ("Official Video" etc.). Falha de rede não é gravada em cache.
+10. **Parser LRC próprio** (`app/lrc.py`): múltiplos timestamps por linha, frações de 1–3
+    dígitos, `[offset:]` aplicado, tags de palavra removidas, fallback para texto simples.
+11. **Limite de duração (20 min por padrão)** para evitar baixar lives ou mixes por engano.
+12. **Ferramentas:** ruff (lint + format) e pytest com pytest-asyncio; ESLint (flat config) +
+    typescript-eslint, Prettier, Vitest + Testing Library, Tailwind v4 via `@tailwindcss/vite`.
