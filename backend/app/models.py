@@ -81,6 +81,17 @@ class LyricsSource(str, Enum):
     none = "none"
 
 
+class LyricsSourceInfo(BaseModel):
+    """Qual registro do LRCLIB virou a letra (para conferência)."""
+
+    lrclib_id: int | None = None
+    track_name: str | None = None
+    artist_name: str | None = None
+    album_name: str | None = None
+    duration_s: float | None = None
+    synced: bool = False
+
+
 class Lyrics(BaseModel):
     video_id: str
     source: LyricsSource
@@ -88,6 +99,7 @@ class Lyrics(BaseModel):
     offset_ms: int = 0
     lines: list[LyricLine]
     raw: str | None = None
+    source_info: LyricsSourceInfo | None = None
     # Offset sugerido pela detecção de voz (mesma convenção do player:
     # positivo adianta a letra). None quando não deu para estimar.
     auto_offset_ms: int | None = None
