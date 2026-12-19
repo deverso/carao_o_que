@@ -1,4 +1,4 @@
-import type { HealthResponse } from './types'
+import type { HealthResponse, TrackStatus } from './types'
 
 export class ApiError extends Error {
   readonly status: number
@@ -26,4 +26,17 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export function getHealth(signal?: AbortSignal): Promise<HealthResponse> {
   return request<HealthResponse>('/health', { signal })
+}
+
+/** Enfileira a URL no backend. Cache hit volta direto com status "ready". */
+export function processTrack(url: string): Promise<TrackStatus> {
+  return request<TrackStatus>('/api/tracks/process', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url }),
+  })
+}
+
+export function getTrackStatus(videoId: string, signal?: AbortSignal): Promise<TrackStatus> {
+  return request<TrackStatus>(`/api/tracks/${encodeURIComponent(videoId)}/status`, { signal })
 }

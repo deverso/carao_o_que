@@ -1,7 +1,7 @@
-import { render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
-import type { HealthResponse } from './api/types'
+import type { HealthResponse, TrackStatus } from './api/types'
 
 const health: HealthResponse = {
   status: 'degraded',
@@ -18,23 +18,112 @@ const health: HealthResponse = {
   cache_dir: 'data/cache',
 }
 
-afterEach(() => vi.unstubAllGlobals())
+const ID = 'dQw4w9WgXcQ'
+
+function status(s: TrackStatus['status'], extra: Partial<TrackStatus> = {}): TrackStatus {
+  return {
+    video_id: ID,
+    status: s,
+    progress: null,
+    message: null,
+    error: null,
+    cached: false,
+    metadata: {
+      video_id: ID,
+      title: 'Rick Astley - Never Gonna Give You Up',
+      artist: null,
+      track: null,
+      channel: 'Rick Astley',
+      duration_s: 212,
+      source_url: '',
+    },
+    audio_url: null,
+    cover_url: null,
+    ...extra,
+  }
+}
+
+const json = (body: unknown, init?: ResponseInit) => new Response(JSON.stringify(body), init)
+
+beforeEach(() => {
+  localStorage.clear()
+  vi.spyOn(console, 'info').mockImplementation(() => {})
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 describe('App', () => {
   it('mostra o status das dependências quando o backend responde', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(health))))
-    vi.spyOn(console, 'info').mockImplementation(() => {})
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(health)))
     render(<App />)
     expect(await screen.findByText(/funcionando com pendências/)).toBeInTheDocument()
-    expect(screen.getByText(/2026\.12\.12/)).toBeInTheDocument()
     expect(screen.getByText(/PyTorch não instalado/)).toBeInTheDocument()
-    expect(fetch).toHaveBeenCalledWith('/health', expect.anything())
+    expect(screen.getByText(/fila está vazia/)).toBeInTheDocument()
   })
 
   it('mostra erro quando o backend está fora do ar', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
-    vi.spyOn(console, 'error').mockImplementation(() => {})
     render(<App />)
     expect(await screen.findByRole('alert')).toHaveTextContent('Failed to fetch')
+  })
+
+  it('adiciona uma URL, acompanha o status e libera a pré-escuta', async () => {
+    let current = status('downloading', { progress: 0.42 })
+    const fetchMock = vi.fn(async (path: string) => {
+      if (path === '/health') return json(health)
+      if (path === '/api/tracks/process') return json(status('queued'), { status: 202 })
+      if (path.endsWith('/status')) return json(current)
+      throw new Error(`rota inesperada ${path}`)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+
+    render(<App />)
+    fireEvent.change(screen.getByLabelText(/URL do YouTube/), {
+      target: { value: `https://youtu.be/${ID}` },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar' }))
+
+    const list = await screen.findByRole('list', { name: 'Fila de músicas' })
+    expect(await within(list).findByText(/Na fila/)).toBeInTheDocument()
+
+    await act(() => vi.advanceTimersByTimeAsync(2100))
+    expect(await within(list).findByText(/Baixando 42%/)).toBeInTheDocument()
+
+    current = status('ready', {
+      progress: 1,
+      audio_url: `/api/tracks/${ID}/audio`,
+      cover_url: `/api/tracks/${ID}/cover`,
+    })
+    await act(() => vi.advanceTimersByTimeAsync(2100))
+    expect(await within(list).findByText('Pronta')).toBeInTheDocument()
+
+    fireEvent.click(within(list).getByRole('button', { name: 'Ouvir' }))
+    const audio = document.querySelector('audio')
+    expect(audio?.getAttribute('src')).toBe(`/api/tracks/${ID}/audio`)
+
+    expect(JSON.parse(localStorage.getItem('karaoke.queue.v1')!)).toHaveLength(1)
+  })
+
+  it('mostra o erro do backend para URL inválida', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string) =>
+        path === '/health'
+          ? json(health)
+          : json({ detail: 'não é uma URL do YouTube' }, { status: 422 }),
+      ),
+    )
+    render(<App />)
+    fireEvent.change(screen.getByLabelText(/URL do YouTube/), {
+      target: { value: 'https://vimeo.com/1' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar' }))
+    expect(await screen.findByText('não é uma URL do YouTube')).toBeInTheDocument()
   })
 })
