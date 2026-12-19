@@ -156,7 +156,7 @@ describe('LyricsView', () => {
       ],
     }
     const audio = setup(async () => json(withWords))
-    await screen.findByText('Doente de amor')
+    await screen.findByText('Doente')
 
     const sung = () =>
       Array.from(document.querySelectorAll('[data-sung="true"]')).map((el) => el.textContent)

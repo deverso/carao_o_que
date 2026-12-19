@@ -1,1 +1,71 @@
 @import 'tailwindcss';
+
+/* ---- Letra estilo karaokê (PC) ----
+   Inspirado no karaokê clássico: texto a cantar amarelo-limão com contorno preto grosso; o que
+   já foi cantado vira miolo escuro com contorno branco, revelado por um "wipe" de borda seca que
+   corta as letras no ritmo da voz. */
+
+.k-line {
+  font-family: 'Arial Rounded MT Bold', 'Nunito', 'Varela Round', 'Segoe UI', system-ui, sans-serif;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #e6ff1f;
+  -webkit-text-stroke: 0.14em #000;
+  paint-order: stroke fill;
+  text-shadow: 0.05em 0.07em 0.08em rgb(0 0 0 / 0.75);
+}
+
+/* Cada palavra tem uma cópia "cantada" por cima (::after), revelada da esquerda para a direita
+   conforme --fill (0 a 1), no tempo exato da palavra. */
+.k-word {
+  position: relative;
+  display: inline-block;
+  white-space: pre;
+}
+.k-word::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  color: #2a0b22;
+  -webkit-text-stroke: 0.14em #fff;
+  paint-order: stroke fill;
+  text-shadow: none;
+  --edge: calc(var(--fill, 0) * 100%);
+  /* A margem de 0,2em cobre o contorno que passa da caixa da palavra. */
+  -webkit-mask-image: linear-gradient(to right, #000 var(--edge), transparent var(--edge));
+  mask-image: linear-gradient(to right, #000 var(--edge), transparent var(--edge));
+  -webkit-mask-size: 100% 100%;
+  pointer-events: none;
+}
+
+/* Marcador da próxima linha, à esquerda dela. */
+.k-mark {
+  position: absolute;
+  right: 100%;
+  top: 50%;
+  margin-right: 0.35em;
+  transform: translateY(-50%);
+  font-size: 0.45em;
+  -webkit-text-stroke: 0.12em #000;
+}
+
+/* Entrada: aparece subindo de leve. */
+@keyframes k-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.2em);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.k-in {
+  animation: k-in 350ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .k-in {
+    animation-duration: 1ms;
+  }
+}
