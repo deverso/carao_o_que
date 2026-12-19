@@ -137,3 +137,12 @@ Registro de decisões relevantes. Mais recentes no fim.
     sozinho não conta, porque costuma vir sem letra na tela. A detecção erra às vezes, então a
     fila do PC tem "É karaokê" / "Separar voz", que refaz o preparo com o outro tipo e guarda a
     correção (`kind.json`). No celular, "Ver letra atual" avisa que a letra está no telão.
+
+## 2026-12-19 — Microfone no PC
+
+25. **Um microfone pela Web Audio, com presets.** O PC abre um microfone (USB, escolhido na
+    barra do player) com `echoCancellation`, `noiseSuppression` e `autoGainControl` desligados,
+    para a menor latência, e toca a voz nas caixas junto com o instrumental. Os efeitos são
+    presets fixos (Desligado, Leve, Estúdio, Show) de reverb e eco, mais um compressor
+    automático que pode ser desligado. Instrumental e microfone têm sliders separados. Tudo fica
+    no `localStorage`. Interface de som, vários microfones e pontuação ficam para depois.
