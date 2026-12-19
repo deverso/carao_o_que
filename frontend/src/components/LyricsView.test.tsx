@@ -1,0 +1,119 @@
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { createRef } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Lyrics } from '../api/types'
+import { LyricsView } from './LyricsView'
+
+const ID = 'dQw4w9WgXcQ'
+const json = (body: unknown, init?: ResponseInit) => new Response(JSON.stringify(body), init)
+
+const synced: Lyrics = {
+  video_id: ID,
+  source: 'lrclib',
+  synced: true,
+  offset_ms: 0,
+  lines: [
+    { time_ms: 1000, text: 'Primeira' },
+    { time_ms: 3000, text: 'Segunda' },
+    { time_ms: 5000, text: 'Terceira' },
+  ],
+  raw: '[00:01.00]Primeira\n[00:03.00]Segunda\n[00:05.00]Terceira',
+}
+
+const none: Lyrics = {
+  video_id: ID,
+  source: 'none',
+  synced: false,
+  offset_ms: 0,
+  lines: [],
+  raw: null,
+}
+
+function setup(fetchImpl: (path: string, init?: RequestInit) => Promise<Response>) {
+  vi.stubGlobal('fetch', vi.fn(fetchImpl))
+  const audio = document.createElement('audio')
+  Object.defineProperty(audio, 'paused', { value: true, configurable: true })
+  document.body.appendChild(audio)
+  const ref = createRef<HTMLAudioElement>() as { current: HTMLAudioElement | null }
+  ref.current = audio
+  render(<LyricsView videoId={ID} audioRef={ref} />)
+  return audio
+}
+
+function activeText() {
+  return document.querySelector('[aria-current="true"]')?.textContent ?? null
+}
+
+beforeEach(() => localStorage.clear())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  document.body.innerHTML = ''
+})
+
+describe('LyricsView', () => {
+  it('destaca a linha do tempo atual do áudio e respeita o offset', async () => {
+    const audio = setup(async () => json(synced))
+    expect(await screen.findByText('Primeira')).toBeInTheDocument()
+
+    audio.currentTime = 3.2
+    await act(async () => {
+      audio.dispatchEvent(new Event('seeked'))
+      await new Promise((r) => requestAnimationFrame(() => r(null)))
+    })
+    expect(activeText()).toBe('Segunda')
+
+    // Adianta 2 s: em 3,2 s a letra já deve estar na terceira linha.
+    for (let i = 0; i < 8; i++) fireEvent.click(screen.getByLabelText('Adiantar letra'))
+    expect(screen.getByTestId('offset')).toHaveTextContent('+2000 ms')
+    await act(() => new Promise((r) => requestAnimationFrame(() => r(null))))
+    expect(activeText()).toBe('Terceira')
+
+    // Clicar numa linha faz seek levando o offset em conta.
+    fireEvent.click(screen.getByText('Primeira'))
+    expect(audio.currentTime).toBe(0)
+    expect(localStorage.getItem('karaoke.lyricsOffset.v1')).toContain('2000')
+  })
+
+  it('sem letra no LRCLIB abre o editor e salva a letra colada', async () => {
+    const calls: { path: string; init?: RequestInit }[] = []
+    setup(async (path, init) => {
+      calls.push({ path, init })
+      if (init?.method === 'PUT') {
+        return json({
+          ...synced,
+          source: 'manual',
+          lines: [{ time_ms: 500, text: 'Colada' }],
+          raw: '[00:00.50]Colada',
+        })
+      }
+      return json(none)
+    })
+
+    expect(await screen.findByText(/Não achei a letra/)).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText(/Cole a letra/), {
+      target: { value: '[00:00.50]Colada' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar letra' }))
+
+    expect(await screen.findByText('Colada')).toBeInTheDocument()
+    const put = calls.find((c) => c.init?.method === 'PUT')!
+    expect(put.path).toBe(`/api/tracks/${ID}/lyrics`)
+    expect(JSON.parse(put.init!.body as string)).toEqual({
+      content: '[00:00.50]Colada',
+      format: 'auto',
+    })
+    expect(screen.getByText(/manual · sincronizada/)).toBeInTheDocument()
+  })
+
+  it('"Buscar de novo" pede refresh ao backend', async () => {
+    const paths: string[] = []
+    setup(async (path) => {
+      paths.push(path)
+      return json(synced)
+    })
+    await screen.findByText('Primeira')
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar de novo' }))
+    await screen.findByText('Primeira')
+    expect(paths.at(-1)).toBe(`/api/tracks/${ID}/lyrics?refresh=true`)
+  })
+})

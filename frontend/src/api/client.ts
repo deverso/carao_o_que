@@ -1,4 +1,4 @@
-import type { HealthResponse, TrackStatus } from './types'
+import type { HealthResponse, Lyrics, TrackStatus } from './types'
 
 export class ApiError extends Error {
   readonly status: number
@@ -39,4 +39,23 @@ export function processTrack(url: string): Promise<TrackStatus> {
 
 export function getTrackStatus(videoId: string, signal?: AbortSignal): Promise<TrackStatus> {
   return request<TrackStatus>(`/api/tracks/${encodeURIComponent(videoId)}/status`, { signal })
+}
+
+export function getLyrics(videoId: string, refresh = false, signal?: AbortSignal): Promise<Lyrics> {
+  const query = refresh ? '?refresh=true' : ''
+  return request<Lyrics>(`/api/tracks/${encodeURIComponent(videoId)}/lyrics${query}`, { signal })
+}
+
+export type LyricsFormat = 'auto' | 'lrc' | 'text'
+
+export function saveLyrics(
+  videoId: string,
+  content: string,
+  format: LyricsFormat = 'auto',
+): Promise<Lyrics> {
+  return request<Lyrics>(`/api/tracks/${encodeURIComponent(videoId)}/lyrics`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ content, format }),
+  })
 }

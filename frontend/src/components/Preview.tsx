@@ -1,7 +1,10 @@
+import { useRef } from 'react'
 import type { QueueItem } from '../queue/queue'
+import { LyricsView } from './LyricsView'
 
-/** Pré-escuta simples do instrumental. O player completo vem na Fase 2. */
+/** Player simples: instrumental, capa ao fundo e letra sincronizada. O player completo vem na Fase 2. */
 export function Preview({ item }: { item: QueueItem }) {
+  const audioRef = useRef<HTMLAudioElement>(null)
   const track = item.track
   if (!track?.audio_url) return null
   return (
@@ -9,9 +12,17 @@ export function Preview({ item }: { item: QueueItem }) {
       {track.cover_url && (
         <img src={track.cover_url} alt="" className="absolute inset-0 h-full w-full object-cover" />
       )}
-      <div className="relative flex flex-col gap-3 bg-black/60 p-4">
+      <div className="relative flex flex-col gap-3 bg-black/70 p-4">
         <p className="font-semibold">{track.metadata?.title ?? item.videoId}</p>
-        <audio key={item.videoId} controls autoPlay src={track.audio_url} className="w-full" />
+        <audio
+          ref={audioRef}
+          key={item.videoId}
+          controls
+          autoPlay
+          src={track.audio_url}
+          className="w-full"
+        />
+        <LyricsView key={item.videoId} videoId={item.videoId} audioRef={audioRef} />
       </div>
     </section>
   )
