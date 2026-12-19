@@ -25,11 +25,18 @@ function describe(err: unknown): string {
   return 'Não foi possível abrir o microfone.'
 }
 
-/**
- * Microfone do PC tocando nas caixas, com efeitos e volumes guardados neste navegador.
- * O volume do instrumental fica aqui também, para os dois sliders andarem juntos.
- */
-export function useMic(createEngine: () => MicEngine = () => new MicEngine()): MicControl {
+export interface MicLevel {
+  /** Alvo de loudness da voz desta música; null = sem nível automático. */
+  targetDb: number | null
+  /** Ajuste fino desta música, em dB. */
+  trimDb: number
+}
+
+/** Microfone do PC tocando nas caixas, com efeitos guardados neste navegador. */
+export function useMic(
+  { targetDb, trimDb }: MicLevel,
+  createEngine: () => MicEngine = () => new MicEngine(),
+): MicControl {
   const [settings, setSettings] = useState<MicSettings>(() => loadSettings())
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([])
   const [live, setLive] = useState(false)
@@ -97,10 +104,14 @@ export function useMic(createEngine: () => MicEngine = () => new MicEngine()): M
     return () => GESTURES.forEach((g) => window.removeEventListener(g, resume))
   }, [waitingGesture])
 
-  const { micVolume, preset, compressor } = settings
+  const { preset, compressor } = settings
   useEffect(() => {
-    if (enabled) engineRef.current?.setVolume(micVolume)
-  }, [enabled, micVolume])
+    if (enabled) engineRef.current?.setTrim(trimDb)
+  }, [enabled, trimDb])
+  const autoTarget = settings.autoLevel ? targetDb : null
+  useEffect(() => {
+    if (enabled) engineRef.current?.setAutoTarget(autoTarget)
+  }, [enabled, autoTarget])
   useEffect(() => {
     if (enabled) engineRef.current?.setPreset(preset)
   }, [enabled, preset])

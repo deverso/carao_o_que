@@ -159,3 +159,17 @@ export interface PlaybackState extends PlaybackReport {
   /** False quando o PC parou de mandar notícias. */
   live: boolean
 }
+
+/** Nivelamento automático da música e da voz (GET /api/tracks/{id}/loudness). */
+export interface TrackLoudness {
+  target_lufs: number
+  measured_lufs: number | null
+  /** Ganho do instrumental (ou do vídeo de karaokê), em dB. */
+  gain_db: number
+  /** Voz original em relação ao instrumental, em dB. */
+  voice_ratio_db: number
+  /** Loudness que a voz do microfone deve ter na saída. */
+  voice_target_lufs: number
+  source: 'instrumental' | 'video'
+  ratio_source: 'original' | 'average' | 'default'
+}

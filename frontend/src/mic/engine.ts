@@ -1,3 +1,4 @@
+import { dbToGain, getAudioBus, type AudioBus } from '../audio/graph'
 import { presetById, type PresetId } from './settings'
 
 /**
@@ -32,14 +33,28 @@ function impulse(ctx: BaseAudioContext, seconds: number): AudioBuffer {
 
 const RAMP_S = 0.05
 
+// Nível automático: mede a voz só quando a pessoa está cantando (acima do portão).
+export const LEVEL_GATE_DB = -45
+const LEVEL_INTERVAL_MS = 100
+// Média móvel: ~3 s de canto para chegar perto do nível real.
+const LEVEL_SMOOTHING = 0.04
+export const AUTO_MIN_DB = -12
+export const AUTO_MAX_DB = 18
+
+/** Ganho automático para a voz medida (dBFS) chegar no alvo, dentro dos limites. */
+export function autoGainDb(levelDb: number, targetDb: number): number {
+  return Math.min(AUTO_MAX_DB, Math.max(AUTO_MIN_DB, targetDb - levelDb))
+}
+
 /**
  * Caminho da voz até as caixas:
  *
- *   mic → [corte de graves + compressor] → volume ─┬─────────────→ saída
- *                                                  ├→ reverb → nível ┘
- *                                                  └→ eco ⟲ → nível ─┘
+ *   mic → [corte de graves + compressor] → automático → ajuste ─┬──────────────→ saída
+ *                                       ↘ medidor                ├→ reverb → nível ┘
+ *                                                                └→ eco ⟲ → nível ─┘
  *
  * O compressor pode ser contornado; reverb e eco ficam em 0 no preset "Desligado".
+ * O automático mira o alvo de loudness da música (voz original sobre o instrumental).
  */
 export class MicEngine {
   private ctx: AudioContext
@@ -48,6 +63,12 @@ export class MicEngine {
   private readonly input: GainNode
   private readonly highpass: BiquadFilterNode
   private readonly compressor: DynamicsCompressorNode
+  private readonly auto: GainNode
+  private readonly meter: AnalyserNode
+  private readonly meterData: Float32Array<ArrayBuffer>
+  private meterTimer: ReturnType<typeof setInterval> | null = null
+  private level: number | null = null
+  private target: number | null = null
   private readonly volume: GainNode
   private readonly reverb: ConvolverNode
   private readonly reverbLevel: GainNode
@@ -57,9 +78,10 @@ export class MicEngine {
   private compressorOn = true
   private reverbDecay = 0
 
-  constructor(ctx?: AudioContext) {
-    this.ctx = ctx ?? new AudioContext({ latencyHint: 'interactive' })
+  constructor(bus: AudioBus = getAudioBus()) {
+    this.ctx = bus.ctx
     const c = this.ctx
+    const out = bus.output
     this.input = c.createGain()
     this.highpass = c.createBiquadFilter()
     this.highpass.type = 'highpass'
@@ -70,6 +92,10 @@ export class MicEngine {
     this.compressor.ratio.value = 4
     this.compressor.attack.value = 0.005
     this.compressor.release.value = 0.2
+    this.auto = c.createGain()
+    this.meter = c.createAnalyser()
+    this.meter.fftSize = 2048
+    this.meterData = new Float32Array(this.meter.fftSize)
     this.volume = c.createGain()
     this.reverb = c.createConvolver()
     this.reverbLevel = c.createGain()
@@ -78,22 +104,23 @@ export class MicEngine {
     this.echoLevel = c.createGain()
 
     this.wireDynamics()
-    this.volume.connect(c.destination)
-    this.volume.connect(this.reverb).connect(this.reverbLevel).connect(c.destination)
+    this.auto.connect(this.volume)
+    this.volume.connect(out)
+    this.volume.connect(this.reverb).connect(this.reverbLevel).connect(out)
     this.volume.connect(this.delay)
     this.delay.connect(this.feedback).connect(this.delay)
-    this.delay.connect(this.echoLevel).connect(c.destination)
+    this.delay.connect(this.echoLevel).connect(out)
   }
 
   private wireDynamics() {
     this.input.disconnect()
     this.highpass.disconnect()
     this.compressor.disconnect()
-    if (this.compressorOn) {
-      this.input.connect(this.highpass).connect(this.compressor).connect(this.volume)
-    } else {
-      this.input.connect(this.volume)
-    }
+    const last = this.compressorOn
+      ? this.input.connect(this.highpass).connect(this.compressor)
+      : this.input
+    last.connect(this.auto)
+    last.connect(this.meter)
   }
 
   get running() {
@@ -107,7 +134,36 @@ export class MicEngine {
     this.stream = stream
     this.source = this.ctx.createMediaStreamSource(stream)
     this.source.connect(this.input)
+    this.level = null
+    this.startMeter()
     await this.resume()
+  }
+
+  private startMeter() {
+    if (this.meterTimer !== null) return
+    this.meterTimer = setInterval(() => this.measure(), LEVEL_INTERVAL_MS)
+  }
+
+  private measure() {
+    if (this.target === null) return
+    this.meter.getFloatTimeDomainData(this.meterData)
+    let sum = 0
+    for (const v of this.meterData) sum += v * v
+    const db = 10 * Math.log10(sum / this.meterData.length + 1e-12)
+    if (db < LEVEL_GATE_DB) return
+    this.level = this.level === null ? db : this.level + (db - this.level) * LEVEL_SMOOTHING
+    this.applyAuto(0.8)
+  }
+
+  private applyAuto(ramp: number) {
+    const db = this.target === null || this.level === null ? 0 : autoGainDb(this.level, this.target)
+    this.auto.gain.setTargetAtTime(dbToGain(db), this.ctx.currentTime, ramp)
+  }
+
+  /** Alvo de loudness da voz (LUFS ≈ dBFS RMS); null desliga o automático. */
+  setAutoTarget(targetDb: number | null) {
+    this.target = targetDb
+    this.applyAuto(RAMP_S)
   }
 
   /** O navegador só deixa o áudio tocar depois de um gesto na página. */
@@ -120,6 +176,8 @@ export class MicEngine {
   }
 
   private releaseStream() {
+    if (this.meterTimer !== null) clearInterval(this.meterTimer)
+    this.meterTimer = null
     this.source?.disconnect()
     this.source = null
     this.stream?.getTracks().forEach((t) => t.stop())
@@ -130,8 +188,9 @@ export class MicEngine {
     this.releaseStream()
   }
 
-  setVolume(value: number) {
-    this.volume.gain.setTargetAtTime(value, this.ctx.currentTime, RAMP_S)
+  /** Ajuste fino sobre o automático, em dB. */
+  setTrim(db: number) {
+    this.volume.gain.setTargetAtTime(dbToGain(db), this.ctx.currentTime, RAMP_S)
   }
 
   setCompressor(on: boolean) {
@@ -153,10 +212,12 @@ export class MicEngine {
     this.echoLevel.gain.setTargetAtTime(p.echo, now, RAMP_S)
   }
 
-  /** Solta o microfone e o áudio do navegador. */
+  /** Solta o microfone e tira a voz da saída (o áudio do player continua). */
   close() {
     this.releaseStream()
-    void this.ctx.close()
+    this.volume.disconnect()
+    this.echoLevel.disconnect()
+    this.reverbLevel.disconnect()
   }
 }
 

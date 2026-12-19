@@ -146,3 +146,14 @@ Registro de decisões relevantes. Mais recentes no fim.
     presets fixos (Desligado, Leve, Estúdio, Show) de reverb e eco, mais um compressor
     automático que pode ser desligado. Instrumental e microfone têm sliders separados. Tudo fica
     no `localStorage`. Interface de som, vários microfones e pontuação ficam para depois.
+
+## 2026-12-19 — Volume automático
+
+26. **Músicas a -16 LUFS e voz na proporção da gravação.** O preparo mede o loudness
+    (`loudnorm` do ffmpeg) do instrumental, da voz do Demucs ou do áudio do vídeo de karaokê
+    (`loudness.json`; músicas antigas são medidas no primeiro play). O player aplica o ganho
+    até -16 LUFS pelo Web Audio, sem passar de -1 dBTP; vídeo de karaokê só sobe até +6 dB.
+    O microfone tem um nível automático que mira o instrumental normalizado mais a proporção
+    voz/instrumental da gravação original (vídeos usam a média das outras músicas, ou -2 dB).
+    Um limitador na saída segura a soma. Os sliders viram ajuste fino em dB, salvo por música,
+    e "Volume automático" desliga tudo isso.

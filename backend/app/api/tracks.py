@@ -12,6 +12,7 @@ from app.models import (
     LyricsOptions,
     LyricsUpdate,
     ProcessRequest,
+    TrackLoudness,
     TrackMetadata,
     TrackStatus,
 )
@@ -73,6 +74,18 @@ async def get_video(video_id: str, services: ServicesDep) -> FileResponse:
     if not path.is_file():
         raise HTTPException(status.HTTP_404_NOT_FOUND, "vídeo não disponível")
     return FileResponse(path, media_type="video/mp4")
+
+
+@router.get("/{video_id}/loudness", response_model=TrackLoudness)
+async def get_loudness(video_id: str, services: ServicesDep) -> TrackLoudness:
+    """Ganho para nivelar a música e alvo da voz do microfone (mede na primeira vez)."""
+    _check_id(video_id)
+    if not services.cache.is_ready(video_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "faixa ainda não está pronta")
+    loudness = await services.loudness.get(video_id)
+    if loudness is None:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "não foi possível medir o volume")
+    return loudness
 
 
 @router.get("/{video_id}/cover")

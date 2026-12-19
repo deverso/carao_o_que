@@ -9,6 +9,7 @@ import type {
   QueueResponse,
   SearchResponse,
   TrackKind,
+  TrackLoudness,
   TrackStatus,
 } from './types'
 
@@ -149,4 +150,9 @@ export function reportPlayback(report: PlaybackReport): Promise<PlaybackState> {
     body: JSON.stringify(report),
     keepalive: true, // chega mesmo se a aba estiver fechando
   })
+}
+
+/** Ganho para nivelar a música e alvo da voz do microfone (mede na primeira vez). */
+export function getLoudness(videoId: string, signal?: AbortSignal): Promise<TrackLoudness> {
+  return request<TrackLoudness>(`/api/tracks/${videoId}/loudness`, { signal })
 }

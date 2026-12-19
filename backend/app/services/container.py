@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from app.config import Settings
 from app.services.cache import TrackCache
 from app.services.jobs import JobManager
+from app.services.loudness import LoudnessService
 from app.services.lyrics import LrclibClient, LyricsService
 from app.services.playback import PlaybackService
 from app.services.queue import QUEUE_FILE, QueueService
@@ -26,6 +27,7 @@ class Services:
     search: SearchService
     queue: QueueService
     playback: PlaybackService
+    loudness: LoudnessService
 
 
 def build_services(
@@ -49,6 +51,8 @@ def build_services(
         cache, searcher or YtDlpSearcher(), max_duration_s=settings.max_duration_s
     )
     jobs.on_ready.append(lyrics.auto_choose)  # escolhe a letra comparando com a voz
+    loudness = LoudnessService(cache)
+    jobs.on_ready.append(loudness.on_ready)  # mede o volume para nivelar as músicas
     queue = QueueService(settings.cache_dir / QUEUE_FILE, jobs)
     return Services(
         settings=settings,
@@ -58,4 +62,5 @@ def build_services(
         search=search,
         queue=queue,
         playback=PlaybackService(),
+        loudness=loudness,
     )
