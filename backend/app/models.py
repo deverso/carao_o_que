@@ -152,3 +152,8 @@ class HealthResponse(BaseModel):
     ffmpeg: ToolStatus
     separation: SeparationStatus
     cache_dir: str
+
+
+class NetworkInfo(BaseModel):
+    # IPv4 (ou hostname) pelo qual o celular alcança este PC na LAN; None se não detectado.
+    lan_ip: str | None = None

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { AddTrackForm } from './components/AddTrackForm'
+import ConnectPhone from './components/ConnectPhone'
 import { HealthPanel } from './components/HealthPanel'
 import { Preview } from './components/Preview'
 import { QueueList } from './components/QueueList'
@@ -44,6 +45,7 @@ export default function App() {
           onLyricsChosen={() => setLyricsRevision((r) => r + 1)}
         />
       </section>
+      <ConnectPhone />
     </main>
   )
 }

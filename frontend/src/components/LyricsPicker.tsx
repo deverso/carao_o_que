@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { chooseLyrics, getLyricsOptions } from '../api/client'
 import type { LyricsOptions } from '../api/types'
-import { formatDuration } from '../search/search'
+import { formatDuration } from '../lib/format'
 
 interface Props {
   videoId: string
@@ -91,7 +91,7 @@ export function LyricsPicker({ videoId, ready, onChosen }: Props) {
                   )}
                 </p>
                 <p className="text-neutral-400">
-                  {duration ?? '?'}
+                  {duration || '?'}
                   {option.delta_s != null &&
                     ` (${option.delta_s === 0 ? 'igual' : `±${option.delta_s} s`})`}
                   {' · '}

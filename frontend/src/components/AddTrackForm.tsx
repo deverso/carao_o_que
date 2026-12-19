@@ -1,7 +1,8 @@
 import { useEffect, useId, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { searchTracks } from '../api/client'
 import type { SearchResponse, SearchResult } from '../api/types'
-import { formatDuration, looksLikeUrl } from '../search/search'
+import { formatDuration } from '../lib/format'
+import { looksLikeUrl } from '../search/search'
 
 export const SEARCH_DEBOUNCE_MS = 350
 

@@ -118,3 +118,7 @@ export interface LyricsOptions {
   options: LyricsOption[]
   error: string | null
 }
+
+export interface NetworkInfo {
+  lan_ip: string | null
+}

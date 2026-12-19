@@ -88,9 +88,12 @@ class SearchService:
         youtube: YouTubeSearcher,
         ttl_s: float = 600.0,
         max_entries: int = 200,
+        max_duration_s: float | None = None,
     ) -> None:
         self.cache = cache
         self.youtube = youtube
+        # Vídeos mais longos que isso o /process recusaria (lives antigas, mixes de horas).
+        self.max_duration_s = max_duration_s
         self.ttl_s = ttl_s
         self.max_entries = max_entries
         self._memo: dict[tuple[str, int], tuple[float, list[SearchResult]]] = {}
@@ -129,6 +132,10 @@ class SearchService:
         found.sort(key=lambda item: item[0], reverse=True)
         return [result for _, result in found]
 
+    def _too_long(self, result: SearchResult) -> bool:
+        limit = self.max_duration_s
+        return limit is not None and result.duration_s is not None and result.duration_s > limit
+
     async def _youtube(self, query: str, limit: int) -> list[SearchResult]:
         key = (normalize(query), limit)
         now = time.monotonic()
@@ -157,7 +164,7 @@ class SearchService:
             error = "não foi possível buscar no YouTube agora"
         else:
             for result in raw:
-                if result.video_id in cached_ids:
+                if result.video_id in cached_ids or self._too_long(result):
                     continue
                 # Já processada, mas o nome no cache não bateu com a busca.
                 ready = self.cache.is_ready(result.video_id)
