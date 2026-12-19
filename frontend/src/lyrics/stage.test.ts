@@ -12,24 +12,27 @@ const shown = (t: number) =>
   stageAt(lines, t).slots.map((s) => (s.line === null ? '-' : `L${s.line}:${s.state}`))
 
 describe('stageAt', () => {
-  it('no começo mostra as duas primeiras linhas e a barra de 5 s', () => {
-    expect(shown(0)).toEqual(['L0:next', 'L1:next', '-', '-'])
+  it('no começo a barra ocupa a primeira posição e a primeira frase vem logo abaixo', () => {
+    expect(shown(0)).toEqual(['L-1:next', 'L0:next', '-', '-'])
+    expect(shown(6000)).toEqual(['L-1:active', 'L0:next', '-', '-'])
     expect(stageAt(lines, 0).countdown).toBe(0)
     expect(stageAt(lines, 7500).countdown).toBe(0.5)
-    expect(stageAt(lines, 10000).countdown).toBeNull()
+    expect(stageAt(lines, 10000).countdown).toBe(1)
   })
 
-  it('cada linha aparece quando a de duas antes termina e some quando a seguinte termina', () => {
-    expect(shown(10500)).toEqual(['L0:active', 'L1:next', '-', '-'])
-    expect(shown(12500)).toEqual(['L0:sung', 'L1:active', 'L2:next', '-'])
-    expect(shown(14500)).toEqual(['-', 'L1:sung', 'L2:active', 'L3:next'])
-    // As posições não mudam: L4 volta para a primeira posição.
-    expect(shown(16500)).toEqual(['L4:next', '-', 'L2:sung', 'L3:active'])
+  it('cada item aparece quando o de duas antes termina e some quando o seguinte termina', () => {
+    expect(shown(10500)).toEqual(['L-1:sung', 'L0:active', 'L1:next', '-'])
+    expect(shown(12500)).toEqual(['-', 'L0:sung', 'L1:active', 'L2:next'])
+    expect(shown(14500)).toEqual(['L3:next', '-', 'L1:sung', 'L2:active'])
+    // As posições não mudam: L4 volta para a segunda posição.
+    expect(shown(16500)).toEqual(['L3:active', 'L4:next', '-', 'L2:sung'])
   })
 
-  it('a barra encurta quando a voz começa antes de 5 s', () => {
-    const early = [{ time_ms: 2000, text: 'A' }]
-    expect(stageAt(early, 1000).countdown).toBe(0.5)
+  it('a barra encurta quando a voz começa antes de 5 s e some se começa em 0 s', () => {
+    expect(stageAt([{ time_ms: 2000, text: 'A' }], 1000).countdown).toBe(0.5)
+    const now = stageAt([{ time_ms: 0, text: 'A' }], 0)
+    expect(now.countdown).toBeNull()
+    expect(now.slots[0]!.line).toBe(0)
   })
 
   it('usa o fim da última palavra como fim da linha', () => {
@@ -39,7 +42,7 @@ describe('stageAt', () => {
       { time_ms: 7000, text: 'D' },
     ]
     // L0 terminou em 1,5 s: L2 já aparece, mesmo antes de L1 começar.
-    expect(stageAt(withWords, 2000).slots.map((s) => s.line)).toEqual([0, 1, 2, null])
-    expect(stageAt(withWords, 2000).slots[0]!.state).toBe('sung')
+    expect(stageAt(withWords, 2000).slots.map((s) => s.line)).toEqual([null, 0, 1, 2])
+    expect(stageAt(withWords, 2000).slots[1]!.state).toBe('sung')
   })
 })

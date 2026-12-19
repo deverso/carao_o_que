@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import type { LyricLine } from '../api/types'
-import { stageAt, type StageState } from '../lyrics/stage'
+import { COUNTDOWN_LINE, stageAt, type StageSlot, type StageState } from '../lyrics/stage'
 import { lyricTime } from '../lyrics/sync'
 import { KaraokeLine } from './LyricsLines'
 
@@ -84,6 +84,72 @@ function FitText({ children }: { children: React.ReactNode }) {
   )
 }
 
+/** Tempo do fade ao aparecer e sumir. */
+const FADE = 'transition-opacity duration-700 ease-in-out'
+
+interface SlotProps {
+  slot: StageSlot
+  lines: LyricLine[]
+  word: number
+  countdown: number | null
+  onLineClick?: (line: LyricLine) => void
+}
+
+/** Uma posição fixa. Ao esvaziar, continua mostrando o último conteúdo enquanto some (fade). */
+function SlotRow({ slot, lines, word, countdown, onLineClick }: SlotProps) {
+  const [last, setLast] = useState<StageSlot | null>(slot.line === null ? null : slot)
+  if (slot.line !== null && (last?.line !== slot.line || last.state !== slot.state)) setLast(slot)
+  const visible = slot.line !== null
+  const shown = visible ? slot : last
+  const line = shown && shown.line !== null && shown.line >= 0 ? lines[shown.line]! : null
+  const isBar = shown?.line === COUNTDOWN_LINE
+  const state = shown?.state ?? 'next'
+  return (
+    <li
+      aria-hidden={!visible || undefined}
+      aria-current={visible && state === 'active' && line ? 'true' : undefined}
+      onClick={visible && line && onLineClick ? () => onLineClick(line) : undefined}
+      className={[
+        'relative w-full',
+        FADE,
+        visible ? 'opacity-100' : 'pointer-events-none opacity-0',
+        visible && line && onLineClick ? 'cursor-pointer' : '',
+        state === 'active' && 'font-bold text-white',
+        state === 'sung' && 'text-neutral-500',
+        state === 'next' && 'text-neutral-200',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+    >
+      {isBar ? (
+        // A barra ocupa a altura de uma linha, como se fosse parte da letra.
+        <div className="flex h-[1.25em] items-center justify-center">
+          <div
+            role="progressbar"
+            aria-label="Contagem para começar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round((countdown ?? 1) * 100)}
+            className="h-[0.18em] w-3/5 overflow-hidden rounded-full bg-neutral-700"
+          >
+            <div className="h-full bg-pink-400" style={{ width: `${(countdown ?? 1) * 100}%` }} />
+          </div>
+        </div>
+      ) : (
+        <FitText>
+          {!line ? (
+            '\u00a0'
+          ) : visible && state === 'active' && line.words?.length ? (
+            <KaraokeLine words={line.words.map((w) => w.text)} activeWord={word} />
+          ) : (
+            line.text || '♪'
+          )}
+        </FitText>
+      )}
+    </li>
+  )
+}
+
 interface Props {
   audioRef: RefObject<HTMLAudioElement | null>
   lines: LyricLine[]
@@ -106,49 +172,16 @@ export function LyricsStage({ audioRef, lines, offsetMs, fullscreen = false, onL
       aria-label="Letra"
       className={`flex flex-col items-center gap-[0.35em] text-center leading-tight ${size}`}
     >
-      {stage.slots.map((slot, position) => {
-        const line = slot.line === null ? null : lines[slot.line]!
-        const countdown = slot.line === 0 && stage.countdown !== null ? stage.countdown : null
-        return (
-          <li
-            key={position}
-            aria-current={slot.state === 'active' && line ? 'true' : undefined}
-            onClick={line && onLineClick ? () => onLineClick(line) : undefined}
-            className={[
-              'relative w-full transition-opacity duration-300',
-              line ? 'opacity-100' : 'opacity-0',
-              line && onLineClick ? 'cursor-pointer' : '',
-              slot.state === 'active' && 'font-bold text-white',
-              slot.state === 'sung' && 'text-neutral-500',
-              slot.state === 'next' && 'text-neutral-200',
-            ]
-              .filter(Boolean)
-              .join(' ')}
-          >
-            <FitText>
-              {!line ? (
-                '\u00a0'
-              ) : slot.state === 'active' && line.words?.length ? (
-                <KaraokeLine words={line.words.map((w) => w.text)} activeWord={stage.word} />
-              ) : (
-                line.text || '♪'
-              )}
-            </FitText>
-            {countdown !== null && (
-              <div
-                role="progressbar"
-                aria-label="Contagem para começar"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={Math.round(countdown * 100)}
-                className="absolute inset-x-[20%] -bottom-[0.2em] h-[0.12em] overflow-hidden rounded-full bg-neutral-700"
-              >
-                <div className="h-full bg-pink-400" style={{ width: `${countdown * 100}%` }} />
-              </div>
-            )}
-          </li>
-        )
-      })}
+      {stage.slots.map((slot, position) => (
+        <SlotRow
+          key={position}
+          slot={slot}
+          lines={lines}
+          word={stage.word}
+          countdown={stage.countdown}
+          onLineClick={onLineClick}
+        />
+      ))}
     </ol>
   )
 }

@@ -213,7 +213,7 @@ export function LyricsView({
           />
         </>
       ) : (
-        <div className={fullscreen ? 'flex flex-1 flex-col justify-end pb-[10vh]' : ''}>
+        <div className={fullscreen ? 'flex flex-1 flex-col justify-center' : ''}>
           {synced ? (
             <LyricsStage
               audioRef={audioRef}

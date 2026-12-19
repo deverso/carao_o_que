@@ -9,7 +9,7 @@ export const COUNTDOWN_MS = 5000
 const LAST_LINE_MS = 5000
 
 export interface StageSlot {
-  /** Linha do LRC nesta posição, ou null (posição vazia). */
+  /** Linha do LRC nesta posição, COUNTDOWN_LINE para a barra, ou null (posição vazia). */
   line: number | null
   state: 'sung' | 'active' | 'next'
 }
@@ -18,7 +18,7 @@ export interface StageState {
   slots: StageSlot[]
   /** Palavra atual da linha ativa (-1 sem palavra). */
   word: number
-  /** Progresso da barra antes da primeira linha (0 a 1), ou null quando não há barra. */
+  /** Progresso da barra de contagem (0 a 1), ou null quando a música não tem barra. */
   countdown: number | null
 }
 
@@ -31,30 +31,38 @@ export function lineEnd(lines: LyricLine[], i: number): number {
   return lastWord ?? next ?? (line.time_ms ?? 0) + LAST_LINE_MS
 }
 
+/** Linha "virtual" da barra de contagem, que ocupa uma posição como se fosse letra. */
+export const COUNTDOWN_LINE = -1
+
 /**
- * Cada linha fica sempre na mesma posição (i % 4). Ela aparece quando a linha de duas antes
- * termina e some quando a linha seguinte termina. Assim ficam três linhas na tela: a que acabou
- * de ser cantada, a atual e a próxima, e a posição livre recebe a linha seguinte.
+ * Cada item fica sempre na mesma posição. O primeiro item é a barra de contagem (quando a voz
+ * não começa em 0 s), seguida das linhas da letra. Um item aparece quando o item de duas antes
+ * termina e some quando o seguinte termina. Assim ficam três itens na tela: o que acabou de ser
+ * cantado, o atual e o próximo, e a posição livre recebe o seguinte.
  */
 export function stageAt(lines: LyricLine[], t: number): StageState {
   const slots: StageSlot[] = Array.from({ length: SLOTS }, () => ({ line: null, state: 'next' }))
+  const first = lines[0]?.time_ms ?? null
+  const barLength = first === null ? 0 : Math.min(COUNTDOWN_MS, first)
+  const items = lines.map((line, i) => ({
+    line: i,
+    start: line.time_ms ?? 0,
+    end: lineEnd(lines, i),
+  }))
+  if (barLength > 0) items.unshift({ line: COUNTDOWN_LINE, start: first! - barLength, end: first! })
+
   let word = -1
-  const ends = lines.map((_, i) => lineEnd(lines, i))
-  for (let i = 0; i < lines.length; i++) {
-    const appear = i < 2 ? -Infinity : ends[i - 2]!
-    const disappear = i + 1 < lines.length ? ends[i + 1]! : Infinity
+  for (let k = 0; k < items.length; k++) {
+    const item = items[k]!
+    const appear = k < 2 ? -Infinity : items[k - 2]!.end
+    const disappear = k + 1 < items.length ? items[k + 1]!.end : Infinity
     if (t < appear) break
     if (t >= disappear) continue
-    const start = lines[i]!.time_ms ?? 0
-    const state = t >= ends[i]! ? 'sung' : t >= start ? 'active' : 'next'
-    if (state === 'active') word = findActiveWord(lines[i]!.words, t)
-    slots[i % SLOTS] = { line: i, state }
+    const state = t >= item.end ? 'sung' : t >= item.start ? 'active' : 'next'
+    if (state === 'active' && item.line >= 0) word = findActiveWord(lines[item.line]!.words, t)
+    slots[k % SLOTS] = { line: item.line, state }
   }
-  const first = lines[0]?.time_ms ?? null
-  let countdown: number | null = null
-  if (first !== null && t < first) {
-    const length = Math.min(COUNTDOWN_MS, first)
-    countdown = length > 0 ? Math.min(1, Math.max(0, (t - (first - length)) / length)) : 1
-  }
+  const countdown =
+    barLength > 0 ? Math.min(1, Math.max(0, (t - (first! - barLength)) / barLength)) : null
   return { slots, word, countdown }
 }

@@ -77,8 +77,8 @@ describe('LyricsView', () => {
     expect(activeText()).toBe('Terceira')
 
     // Clicar numa linha faz seek levando o offset em conta.
-    // Só aparecem a anterior, a atual e a próxima.
-    expect(screen.queryByText('Primeira')).toBeNull()
+    // A linha de duas antes já sumiu (fica no DOM só enquanto apaga).
+    expect(screen.getByText('Primeira').closest('li')).toHaveAttribute('aria-hidden', 'true')
     fireEvent.click(screen.getByText('Segunda'))
     expect(audio.currentTime).toBe(1)
     expect(localStorage.getItem('karaoke.lyricsOffset.v1')).toContain('2000')
@@ -156,7 +156,7 @@ describe('LyricsView', () => {
       ],
     }
     const audio = setup(async () => json(withWords))
-    await screen.findByText('Segunda')
+    await screen.findByText('Doente de amor')
 
     const sung = () =>
       Array.from(document.querySelectorAll('[data-sung="true"]')).map((el) => el.textContent)
