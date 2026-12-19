@@ -124,12 +124,29 @@ def trim_trailing_silence(
     for w in words:
         start = w.start_ms - offset_ms
         end = w.end_ms - offset_ms
-        overlapping = [b for a, b in segments if a < end and b > start]
-        if overlapping:
-            voiced_end = max(overlapping)
-            if end - voiced_end >= TRAIL_SILENCE_MS:
-                new_end = max(voiced_end + TRAIL_TAIL_MS, start + MIN_WORD_MS)
-                if new_end < end:
-                    w = TimedWord(w.text, w.start_ms, new_end + offset_ms)
+        voiced_end = _first_silence(segments, start, end)
+        if voiced_end is not None:
+            new_end = max(voiced_end + TRAIL_TAIL_MS, start + MIN_WORD_MS)
+            if new_end < end:
+                w = TimedWord(w.text, w.start_ms, new_end + offset_ms)
         result.append(w)
     return result
+
+
+def _first_silence(segments: list[Segment], start: int, end: int) -> int | None:
+    """Onde a voz para dentro da palavra [start, end] (áudio), se depois dela vier um silêncio
+    de pelo menos TRAIL_SILENCE_MS antes do fim da palavra; senão None.
+
+    Olha o primeiro silêncio depois que a voz começa, e não só o último trecho com voz: a
+    palavra esticada pode ir até a voz da frase seguinte, e essa voz não pode "salvar" o
+    instrumental do meio.
+    """
+    inside = sorted((max(a, start), min(b, end)) for a, b in segments if a < end and b > start)
+    if not inside:
+        return None
+    voiced_until = inside[0][1]
+    for a, b in inside[1:]:
+        if a - voiced_until >= TRAIL_SILENCE_MS:
+            return voiced_until
+        voiced_until = max(voiced_until, b)
+    return voiced_until if end - voiced_until >= TRAIL_SILENCE_MS else None

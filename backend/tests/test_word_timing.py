@@ -73,3 +73,23 @@ def test_trim_ignores_short_breath_and_respects_offset():
     # Em escala de LRC com offset +500: áudio = LRC − 500.
     out = trim_trailing_silence([TimedWord("y", 1500, 4500)], [(1000, 2000)], offset_ms=500)
     assert out == [TimedWord("y", 1500, 2580)]
+
+
+def test_trim_cuts_at_first_silence_even_if_next_phrase_overlaps():
+    from app.services.word_timing import TimedWord, trim_trailing_silence
+
+    # Caso real (Boate Azul, ao vivo): "azul" foi esticada até a voz da frase seguinte.
+    # Voz até 118,88 s, instrumental até 133,68 s, e a palavra ia até 134,29 s (áudio).
+    segments = [(109820, 118880), (133680, 135080)]
+    out = trim_trailing_silence([TimedWord("azul", 115470, 133210)], segments, offset_ms=-1080)
+    assert out == [TimedWord("azul", 115470, 117880)]
+
+
+def test_trim_keeps_word_with_short_breaths_inside():
+    from app.services.word_timing import TimedWord, trim_trailing_silence
+
+    # Nota longa com respiros curtos (< 400 ms) no meio: fica intacta.
+    segments = [(1000, 2000), (2250, 3500), (3800, 5000)]
+    assert trim_trailing_silence([TimedWord("ah", 1000, 5000)], segments) == [
+        TimedWord("ah", 1000, 5000)
+    ]
