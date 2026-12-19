@@ -6,16 +6,21 @@ export function CornerQr({ className = '' }: { className?: string }) {
   const state = useRemoteUrl()
   if (state.kind !== 'ok') return null
   return (
-    <div className={`rounded-lg bg-white p-[0.8vh] shadow-lg ${className}`}>
-      <QRCodeSVG
-        value={state.url}
-        size={256}
-        level="M"
-        bgColor="#ffffff"
-        fgColor="#000000"
-        title="QR Code para escolher músicas no celular"
-        style={{ width: '13vh', height: '13vh', display: 'block' }}
-      />
+    <div className={`flex flex-col items-center gap-[0.6vh] ${className}`}>
+      <p className="text-[2.2vh] font-semibold text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
+        Escolha sua música
+      </p>
+      <div className="rounded-lg bg-white p-[0.8vh] shadow-lg">
+        <QRCodeSVG
+          value={state.url}
+          size={256}
+          level="M"
+          bgColor="#ffffff"
+          fgColor="#000000"
+          title="QR Code para escolher músicas no celular"
+          style={{ width: '13vh', height: '13vh', display: 'block' }}
+        />
+      </div>
     </div>
   )
 }

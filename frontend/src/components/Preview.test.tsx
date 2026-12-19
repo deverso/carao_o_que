@@ -122,7 +122,7 @@ describe('Preview — vídeo de karaokê', () => {
 })
 
 describe('Preview — QR Code em tela cheia', () => {
-  it('mostra só o QR Code no canto quando está em tela cheia', async () => {
+  it('mostra o QR Code com "Escolha sua música" no canto quando está em tela cheia', async () => {
     stubFetch((url) => (url === '/api/network' ? json({ lan_ip: '192.168.0.10' }) : json(lyrics)))
     render(<Preview item={item} />)
     await screen.findByText('Primeira')
@@ -130,6 +130,7 @@ describe('Preview — QR Code em tela cheia', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Tela cheia' }))
     expect(await screen.findByTitle('QR Code para escolher músicas no celular')).toBeInTheDocument()
+    expect(screen.getByText('Escolha sua música')).toBeInTheDocument()
     expect(screen.queryByText(/Aponte a câmera/)).toBeNull()
   })
 })
