@@ -24,6 +24,25 @@ export interface TrackStatus {
   cover_url: string | null
 }
 
+export interface SearchResult {
+  video_id: string
+  title: string
+  channel: string | null
+  duration_s: number | null
+  thumbnail_url: string | null
+  /** Já processada: entra na fila pronta para tocar. */
+  cached: boolean
+}
+
+export interface SearchResponse {
+  query: string
+  /** Faixas do cache que batem com a busca (todas, se a busca for vazia). */
+  cached: SearchResult[]
+  /** Resultados do YouTube, sem repetir os de `cached`. */
+  youtube: SearchResult[]
+  youtube_error: string | null
+}
+
 export interface LyricWord {
   text: string
   start_ms: number

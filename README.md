@@ -59,6 +59,7 @@ Checks: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`
 | --- | --- | --- |
 | GET | `/health` | Status da API, yt-dlp (com runtime JS), ffmpeg e GPU/CPU da separação |
 | POST | `/api/tracks/process` | `{"url": "..."}`. 202 se criou job, 200 se já estava em cache ou em andamento |
+| GET | `/api/search?q=...` | Busca pelo nome: músicas já processadas (cache) e resultados do YouTube. `q` vazio lista o cache |
 | GET | `/api/tracks/{video_id}/status` | `queued`, `downloading`, `separating`, `ready` ou `error` |
 | GET | `/api/tracks/{video_id}/audio` | `instrumental.wav` com suporte a `Range` (seek) |
 | GET | `/api/tracks/{video_id}/cover` | Capa em JPEG |

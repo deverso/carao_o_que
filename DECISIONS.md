@@ -68,3 +68,15 @@ Registro de decisões relevantes. Mais recentes no fim.
 15. **Letra em texto simples.** Com o alinhador instalado, letra sem tempos é alinhada inteira
     sobre a faixa de voz inteira (emissões em janelas de 30 s com 2 s de contexto) e vira
     sincronizada, com tempos de linha e de palavra. Sem o alinhador, continua sem sincronia.
+
+## 2026-12-19 — Busca de músicas pelo nome
+
+16. **Busca no lugar do campo de URL.** `GET /api/search?q=` junta as faixas já processadas que
+    batem com a busca (título/artista/canal, sem acento e sem diferenciar maiúsculas, todas as
+    palavras precisam aparecer) com o `ytsearch8:` do yt-dlp em modo `extract_flat` (só a
+    página de resultados, sem abrir cada vídeo). O cache vem primeiro e não se repete na lista
+    do YouTube; resultado do YouTube já processado com outro nome vem marcado "Em cache". Os
+    resultados do YouTube ficam 10 min em memória por busca. Se o YouTube falhar, o cache
+    ainda aparece, com um aviso. No frontend, debounce de 350 ms, teclado (↑ ↓ Enter Esc) e,
+    com o campo vazio e focado, a lista das músicas já processadas. Colar uma URL continua
+    indo direto para a fila.

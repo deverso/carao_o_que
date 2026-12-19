@@ -42,6 +42,25 @@ class ProcessRequest(BaseModel):
     url: str = Field(min_length=1)
 
 
+class SearchResult(BaseModel):
+    video_id: str
+    title: str
+    channel: str | None = None
+    duration_s: float | None = None
+    thumbnail_url: str | None = None
+    # True quando a faixa já foi processada (adicionar à fila é instantâneo).
+    cached: bool = False
+
+
+class SearchResponse(BaseModel):
+    query: str
+    # Faixas do cache que batem com a busca (todas, se a busca for vazia).
+    cached: list[SearchResult] = Field(default_factory=list)
+    # Resultados do YouTube, sem repetir os de `cached`.
+    youtube: list[SearchResult] = Field(default_factory=list)
+    youtube_error: str | None = None
+
+
 class LyricWord(BaseModel):
     text: str
     start_ms: int
