@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from typing import Any
@@ -12,6 +13,7 @@ from app.config import Settings
 from app.lrc import ParsedLyrics, parse_lyrics
 from app.models import LyricLine, Lyrics, LyricsSource, TrackMetadata
 from app.services.cache import LYRICS_FILE, MANUAL_LYRICS_FILE, TrackCache
+from app.services.vocal_activity import VocalActivityService
 
 log = logging.getLogger(__name__)
 
@@ -105,15 +107,45 @@ class LrclibClient:
 
 
 class LyricsService:
-    def __init__(self, cache: TrackCache, client: LrclibClient) -> None:
+    def __init__(
+        self,
+        cache: TrackCache,
+        client: LrclibClient,
+        vocals: VocalActivityService | None = None,
+    ) -> None:
         self.cache = cache
         self.client = client
+        self.vocals = vocals
+
+    async def with_auto_offset(self, lyrics: Lyrics) -> Lyrics:
+        """Acrescenta o offset estimado pela voz (não é gravado no lyrics.json)."""
+        if not lyrics.synced or self.vocals is None or not self.cache.is_ready(lyrics.video_id):
+            return lyrics
+        times = [line.time_ms for line in lyrics.lines if line.time_ms is not None and line.text]
+        estimate = await asyncio.to_thread(self.vocals.estimate, lyrics.video_id, times)
+        if estimate is None:
+            return lyrics
+        log.info(
+            "%s: offset automático %+d ms (confiança %.2f)",
+            lyrics.video_id,
+            estimate.offset_ms,
+            estimate.confidence,
+        )
+        return lyrics.model_copy(
+            update={
+                "auto_offset_ms": estimate.offset_ms,
+                "auto_offset_confidence": estimate.confidence,
+            }
+        )
 
     def _load_cached(self, video_id: str) -> Lyrics | None:
         data = self.cache.read_json(video_id, LYRICS_FILE)
         return Lyrics.model_validate(data) if data else None
 
     async def get(self, video_id: str, meta: TrackMetadata, refresh: bool = False) -> Lyrics:
+        return await self.with_auto_offset(await self._get(video_id, meta, refresh))
+
+    async def _get(self, video_id: str, meta: TrackMetadata, refresh: bool) -> Lyrics:
         cached = self._load_cached(video_id)
         if cached and cached.source == LyricsSource.manual:
             return cached  # override manual sempre vence
@@ -138,13 +170,13 @@ class LyricsService:
         self.cache.write_json(video_id, LYRICS_FILE, lyrics.model_dump(mode="json"))
         return lyrics
 
-    def save_manual(self, video_id: str, content: str, fmt: str = "auto") -> Lyrics:
+    async def save_manual(self, video_id: str, content: str, fmt: str = "auto") -> Lyrics:
         parsed = parse_lyrics(content, fmt)
         lyrics = to_lyrics(video_id, LyricsSource.manual, parsed, content)
         base = self.cache.ensure_dir(video_id)
         (base / MANUAL_LYRICS_FILE).write_text(content, encoding="utf-8")
         self.cache.write_json(video_id, LYRICS_FILE, lyrics.model_dump(mode="json"))
-        return lyrics
+        return await self.with_auto_offset(lyrics)
 
     def clear_manual(self, video_id: str) -> None:
         base = self.cache.dir_for(video_id)

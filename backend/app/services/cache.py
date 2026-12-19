@@ -3,6 +3,8 @@
 Layout:
     track.json         metadados; só é gravado quando a faixa fica pronta
     instrumental.wav   faixa sem voz
+    vocals.wav         voz isolada (usada para a sincronia automática da letra)
+    vocal_activity.json trechos com voz detectados
     cover.jpg          capa (thumbnail)
     source.*           áudio original baixado
     lyrics.json        letra resolvida (LRCLIB ou manual)
@@ -19,6 +21,7 @@ from pathlib import Path
 from app.models import TrackMetadata
 
 INSTRUMENTAL = "instrumental.wav"
+VOCALS = "vocals.wav"
 COVER = "cover.jpg"
 TRACK_FILE = "track.json"
 LYRICS_FILE = "lyrics.json"

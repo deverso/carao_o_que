@@ -81,7 +81,7 @@ async def get_lyrics(
 @router.put("/{video_id}/lyrics", response_model=Lyrics)
 async def put_lyrics(video_id: str, body: LyricsUpdate, services: ServicesDep) -> Lyrics:
     _metadata(services, _check_id(video_id))
-    return services.lyrics.save_manual(video_id, body.content, body.format)
+    return await services.lyrics.save_manual(video_id, body.content, body.format)
 
 
 @router.delete("/{video_id}/lyrics", status_code=status.HTTP_204_NO_CONTENT)

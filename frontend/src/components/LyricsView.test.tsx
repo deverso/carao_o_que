@@ -18,6 +18,8 @@ const synced: Lyrics = {
     { time_ms: 5000, text: 'Terceira' },
   ],
   raw: '[00:01.00]Primeira\n[00:03.00]Segunda\n[00:05.00]Terceira',
+  auto_offset_ms: null,
+  auto_offset_confidence: null,
 }
 
 const none: Lyrics = {
@@ -27,6 +29,8 @@ const none: Lyrics = {
   offset_ms: 0,
   lines: [],
   raw: null,
+  auto_offset_ms: null,
+  auto_offset_confidence: null,
 }
 
 function setup(fetchImpl: (path: string, init?: RequestInit) => Promise<Response>) {
@@ -103,6 +107,26 @@ describe('LyricsView', () => {
       format: 'auto',
     })
     expect(screen.getByText(/manual · sincronizada/)).toBeInTheDocument()
+  })
+
+  it('aplica o offset automático e soma o ajuste manual por cima', async () => {
+    const audio = setup(async () =>
+      json({ ...synced, auto_offset_ms: -1500, auto_offset_confidence: 0.9 }),
+    )
+    expect(await screen.findByTestId('auto-offset')).toHaveTextContent('-1,50 s')
+
+    // Em 3,2 s de áudio com −1,5 s de offset, a letra está em 1,7 s: primeira linha.
+    audio.currentTime = 3.2
+    await act(async () => {
+      audio.dispatchEvent(new Event('seeked'))
+      await new Promise((r) => requestAnimationFrame(() => r(null)))
+    })
+    expect(activeText()).toBe('Primeira')
+
+    // +1,5 s de ajuste manual cancela o automático: volta para a segunda linha.
+    for (let i = 0; i < 6; i++) fireEvent.click(screen.getByLabelText('Adiantar letra'))
+    await act(() => new Promise((r) => requestAnimationFrame(() => r(null))))
+    expect(activeText()).toBe('Segunda')
   })
 
   it('"Buscar de novo" pede refresh ao backend', async () => {

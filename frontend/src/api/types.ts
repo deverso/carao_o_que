@@ -38,6 +38,9 @@ export interface Lyrics {
   offset_ms: number
   lines: LyricLine[]
   raw: string | null
+  /** Offset sugerido pela detecção de voz (positivo adianta a letra). */
+  auto_offset_ms: number | null
+  auto_offset_confidence: number | null
 }
 
 export interface ToolStatus {

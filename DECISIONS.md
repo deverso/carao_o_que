@@ -39,3 +39,14 @@ Registro de decisões relevantes. Mais recentes no fim.
 11. **Limite de duração (20 min por padrão)** para evitar baixar lives ou mixes por engano.
 12. **Ferramentas:** ruff (lint + format) e pytest com pytest-asyncio; ESLint (flat config) +
     typescript-eslint, Prettier, Vitest + Testing Library, Tailwind v4 via `@tailwindcss/vite`.
+
+## 2026-12-19 — Sincronia automática da letra
+
+13. **Offset automático pela voz.** O Demucs passa a guardar `vocals.wav`. Em faixas antigas, a voz é
+    estimada por `source − instrumental`. A atividade vocal é detectada por energia (RMS em
+    janelas de 20 ms, limiar adaptativo) e guardada em `vocal_activity.json`. O offset é o
+    deslocamento (±20 s, passo de 20 ms) que melhor encaixa os inícios de linha do LRC nos
+    inícios de trechos de voz, tolerante a ad-libs e frases extras. Abaixo de 30% de encaixe, não
+    sugere nada. O valor é calculado a cada GET/PUT de letra (barato depois do primeiro cálculo)
+    e não é gravado no `lyrics.json`. No player, o ajuste manual (− / +) soma por cima.
+    `numpy` virou dependência base.

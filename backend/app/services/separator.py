@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Protocol
 
 from app.config import Settings
+from app.services.cache import VOCALS
 from app.services.system import detect_separation
 
 log = logging.getLogger(__name__)
@@ -113,4 +114,8 @@ class DemucsSeparator:
             tmp_target = instrumental_out.with_suffix(".wav.tmp")
             shutil.move(str(result), tmp_target)
             os.replace(tmp_target, instrumental_out)
+            # A voz isolada serve para sincronizar a letra automaticamente.
+            vocals = result.parent / "vocals.wav"
+            if vocals.is_file():
+                shutil.move(str(vocals), instrumental_out.parent / VOCALS)
         return device

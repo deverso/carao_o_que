@@ -10,6 +10,11 @@ type Load =
 
 const OFFSET_STEP_MS = 250
 
+function formatOffset(ms: number): string {
+  const s = (ms / 1000).toFixed(2).replace('.', ',')
+  return `${ms > 0 ? '+' : ''}${s} s`
+}
+
 const SOURCE_LABEL: Record<Lyrics['source'], string> = {
   lrclib: 'LRCLIB',
   manual: 'manual',
@@ -47,7 +52,10 @@ export function LyricsView({ videoId, audioRef }: Props) {
   const lyrics = load.kind === 'ok' ? load.lyrics : null
   const lines = lyrics?.lines ?? []
   const synced = lyrics?.synced ?? false
-  const active = useActiveLine(audioRef, lines, offsetMs, synced && !editing)
+  const autoOffsetMs = lyrics?.auto_offset_ms ?? 0
+  // O ajuste manual (− / +) soma por cima do offset automático.
+  const totalOffsetMs = autoOffsetMs + offsetMs
+  const active = useActiveLine(audioRef, lines, totalOffsetMs, synced && !editing)
 
   // Rolagem suave mantendo a linha ativa no centro.
   useEffect(() => {
@@ -64,7 +72,7 @@ export function LyricsView({ videoId, audioRef }: Props) {
   function seekTo(timeMs: number | null) {
     const audio = audioRef.current
     if (!audio || timeMs === null) return
-    audio.currentTime = Math.max(0, (timeMs - offsetMs) / 1000)
+    audio.currentTime = Math.max(0, (timeMs - totalOffsetMs) / 1000)
   }
 
   function refetch() {
@@ -93,9 +101,18 @@ export function LyricsView({ videoId, audioRef }: Props) {
             {SOURCE_LABEL[current.source]} · {current.synced ? 'sincronizada' : 'sem tempos'}
           </span>
         )}
+        {current.synced && !editing && current.auto_offset_ms !== null && (
+          <span
+            className="rounded bg-emerald-900/70 px-1.5 py-0.5 text-emerald-200"
+            data-testid="auto-offset"
+            title={`Detectado pela voz (confiança ${Math.round((current.auto_offset_confidence ?? 0) * 100)}%)`}
+          >
+            sincronia automática {formatOffset(current.auto_offset_ms)}
+          </span>
+        )}
         {current.synced && !editing && (
           <span className="flex items-center gap-1" aria-label="Ajuste de offset da letra">
-            Offset
+            Ajuste
             <button
               type="button"
               className={toolbarButton}

@@ -107,7 +107,7 @@ async def test_manual_override_wins_over_lrclib(tmp_path):
         raise AssertionError("não deveria consultar o LRCLIB")
 
     svc = make_service(tmp_path, handler)
-    saved = svc.save_manual(VID, "Linha 1\nLinha 2")
+    saved = await svc.save_manual(VID, "Linha 1\nLinha 2")
     assert saved.source == LyricsSource.manual
     assert not saved.synced
     got = await svc.get(VID, meta(title="A - B"), refresh=True)

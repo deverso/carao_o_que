@@ -61,6 +61,10 @@ class Lyrics(BaseModel):
     offset_ms: int = 0
     lines: list[LyricLine]
     raw: str | None = None
+    # Offset sugerido pela detecção de voz (mesma convenção do player:
+    # positivo adianta a letra). None quando não deu para estimar.
+    auto_offset_ms: int | None = None
+    auto_offset_confidence: float | None = None
 
 
 class LyricsUpdate(BaseModel):
