@@ -3,7 +3,9 @@ import { getLyrics } from '../api/client'
 import type { Lyrics } from '../api/types'
 import { loadOffset, saveOffset } from '../lyrics/sync'
 import { useActiveLine } from '../lyrics/useActiveLine'
+import { usePlaybackReporter } from '../lyrics/usePlaybackReporter'
 import { LyricsEditor } from './LyricsEditor'
+import { LyricsLines } from './LyricsLines'
 
 type Load =
   { kind: 'loading' } | { kind: 'ok'; lyrics: Lyrics } | { kind: 'error'; message: string }
@@ -27,27 +29,6 @@ const SOURCE_LABEL: Record<Lyrics['source'], string> = {
   none: '',
 }
 
-/** Linha ativa com as palavras já cantadas pintadas, estilo karaokê. */
-function KaraokeLine({ words, activeWord }: { words: string[]; activeWord: number }) {
-  return (
-    <>
-      {words.map((word, i) => (
-        <span key={i}>
-          <span
-            data-sung={i <= activeWord ? 'true' : undefined}
-            className={`transition-colors duration-150 ${
-              i < activeWord ? 'text-pink-400' : i === activeWord ? 'text-pink-300' : 'text-white'
-            }`}
-          >
-            {word}
-          </span>
-          {i < words.length - 1 ? ' ' : ''}
-        </span>
-      ))}
-    </>
-  )
-}
-
 interface Props {
   videoId: string
   audioRef: RefObject<HTMLAudioElement | null>
@@ -59,7 +40,6 @@ export function LyricsView({ videoId, audioRef }: Props) {
   const [offsetMs, setOffsetMs] = useState(() => loadOffset(videoId))
   const [reloadKey, setReloadKey] = useState(0)
   const refresh = useRef(false)
-  const containerRef = useRef<HTMLOListElement>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -106,12 +86,8 @@ export function LyricsView({ videoId, audioRef }: Props) {
     synced && !editing,
   )
 
-  // Rolagem suave mantendo a linha ativa no centro.
-  useEffect(() => {
-    if (active < 0) return
-    const el = containerRef.current?.children[active] as HTMLElement | undefined
-    el?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
-  }, [active])
+  // O celular mostra a letra no mesmo ponto (modo "Ver letra atual").
+  usePlaybackReporter(audioRef, videoId, totalOffsetMs)
 
   function changeOffset(next: number) {
     setOffsetMs(next)
@@ -229,44 +205,14 @@ export function LyricsView({ videoId, audioRef }: Props) {
           />
         </>
       ) : (
-        <ol
-          ref={containerRef}
-          aria-label="Letra"
-          className="flex max-h-80 flex-col gap-2 overflow-y-auto py-24 text-center text-2xl leading-snug"
-        >
-          {current.lines.map((line, index) => {
-            const state = !synced
-              ? 'plain'
-              : index === active
-                ? 'active'
-                : index < active
-                  ? 'past'
-                  : 'next'
-            return (
-              <li
-                key={index}
-                aria-current={state === 'active' ? 'true' : undefined}
-                onClick={() => seekTo(line.time_ms)}
-                className={[
-                  'transition-all duration-300',
-                  synced ? 'cursor-pointer' : '',
-                  state === 'active' && 'scale-105 font-bold text-white',
-                  state === 'past' && 'text-neutral-500',
-                  state === 'next' && 'text-neutral-300',
-                  state === 'plain' && 'text-lg text-neutral-100',
-                ]
-                  .filter(Boolean)
-                  .join(' ')}
-              >
-                {state === 'active' && line.words?.length ? (
-                  <KaraokeLine words={line.words.map((w) => w.text)} activeWord={activeWord} />
-                ) : (
-                  line.text || '♪'
-                )}
-              </li>
-            )
-          })}
-        </ol>
+        <LyricsLines
+          lines={current.lines}
+          synced={synced}
+          active={active}
+          activeWord={activeWord}
+          onLineClick={(line) => seekTo(line.time_ms)}
+          className="max-h-80 py-24 text-2xl"
+        />
       )}
     </div>
   )

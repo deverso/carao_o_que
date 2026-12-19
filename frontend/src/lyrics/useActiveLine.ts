@@ -1,11 +1,8 @@
-import { useEffect, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { LyricLine } from '../api/types'
-import { findActiveIndex, findActiveWord, lyricTime } from './sync'
+import { activeAt, lyricTime, type ActivePosition } from './sync'
 
-export interface ActivePosition {
-  line: number
-  word: number
-}
+export type { ActivePosition }
 
 const NONE: ActivePosition = { line: -1, word: -1 }
 
@@ -29,9 +26,7 @@ export function useActiveLine(
     }
     let frame = 0
     const tick = () => {
-      const t = lyricTime(audio.currentTime, offsetMs)
-      const line = findActiveIndex(lines, t)
-      const word = line >= 0 ? findActiveWord(lines[line]!.words, t) : -1
+      const { line, word } = activeAt(lines, lyricTime(audio.currentTime, offsetMs))
       setActive((prev) => (prev.line === line && prev.word === word ? prev : { line, word }))
       if (!audio.paused) frame = requestAnimationFrame(tick)
     }
@@ -53,4 +48,35 @@ export function useActiveLine(
   }, [audioRef, lines, offsetMs, enabled])
 
   return active
+}
+
+/**
+ * Mesmo relógio, mas para quem não tem o <audio> (o celular): `getTimeS` diz a posição do
+ * player em segundos, e o rAF roda enquanto `enabled`.
+ */
+export function useActiveLineAt(
+  getTimeS: () => number,
+  lines: LyricLine[],
+  offsetMs: number,
+  enabled: boolean,
+): ActivePosition {
+  const [active, setActive] = useState<ActivePosition>(NONE)
+  const getTime = useRef(getTimeS)
+  useEffect(() => {
+    getTime.current = getTimeS
+  }, [getTimeS])
+
+  useEffect(() => {
+    if (!enabled || lines.length === 0) return
+    let frame = 0
+    const tick = () => {
+      const next = activeAt(lines, lyricTime(getTime.current(), offsetMs))
+      setActive((prev) => (prev.line === next.line && prev.word === next.word ? prev : next))
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [lines, offsetMs, enabled])
+
+  return enabled && lines.length > 0 ? active : NONE
 }

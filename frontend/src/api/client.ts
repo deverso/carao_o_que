@@ -3,6 +3,8 @@ import type {
   Lyrics,
   LyricsOptions,
   NetworkInfo,
+  PlaybackReport,
+  PlaybackState,
   QueueEntry,
   QueueResponse,
   SearchResponse,
@@ -122,4 +124,19 @@ export function moveInQueue(videoId: string, delta: -1 | 1): Promise<QueueRespon
 
 export function retryInQueue(videoId: string): Promise<QueueResponse> {
   return request<QueueResponse>(`${queuePath(videoId)}/retry`, { method: 'POST' })
+}
+
+/** O que está tocando no PC agora (o celular usa para mostrar a letra junto). */
+export function getPlayback(signal?: AbortSignal): Promise<PlaybackState> {
+  return request<PlaybackState>('/api/playback', { signal })
+}
+
+/** O player do PC avisa o backend do que está tocando. */
+export function reportPlayback(report: PlaybackReport): Promise<PlaybackState> {
+  return request<PlaybackState>('/api/playback', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(report),
+    keepalive: true, // chega mesmo se a aba estiver fechando
+  })
 }

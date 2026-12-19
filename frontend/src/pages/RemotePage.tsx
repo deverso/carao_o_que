@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { searchTracks } from '../api/client'
 import type { SearchResult, TrackStatus } from '../api/types'
 import { LyricsPicker } from '../components/LyricsPicker'
+import { NowPlayingLyrics } from '../components/NowPlayingLyrics'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { formatDuration } from '../lib/format'
 import { useQueue } from '../queue/useQueue'
@@ -45,6 +46,8 @@ function statusLabel(track: TrackStatus | null): string {
   }
 }
 
+type Mode = 'choose' | 'lyrics'
+
 const watchUrl = (videoId: string) => `https://www.youtube.com/watch?v=${videoId}`
 
 export default function RemotePage({ debounceMs = 350, pollMs = 1500 }: Props) {
@@ -64,6 +67,7 @@ export default function RemotePage({ debounceMs = 350, pollMs = 1500 }: Props) {
   const [titles, setTitles] = useState<Record<string, string>>({})
   // Música com a lista de letras aberta (abre sozinha ao adicionar, fecha ao escolher).
   const [lyricsOpenId, setLyricsOpenId] = useState<string | null>(null)
+  const [mode, setMode] = useState<Mode>('choose')
 
   // Busca enquanto digita. `outcome` só é gravado quando a resposta chega; "buscando" é derivado
   // (consulta atual ainda sem resposta), e uma resposta velha nunca sobrescreve uma mais nova.
@@ -118,210 +122,245 @@ export default function RemotePage({ debounceMs = 350, pollMs = 1500 }: Props) {
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col gap-4 p-4 pb-16">
-      <header className="space-y-1 pt-2">
-        <h1 className="text-2xl font-bold text-pink-400">Escolha a música</h1>
-        <p className="text-sm text-neutral-400">
-          Copie o nome da música no SoundCloud e cole aqui. As que já foram preparadas aparecem
-          primeiro; o resto vem do YouTube.
-        </p>
-      </header>
+      <nav aria-label="Modo" className="grid grid-cols-2 gap-2 pt-2">
+        {(
+          [
+            ['lyrics', 'Ver letra atual'],
+            ['choose', 'Escolher música'],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={mode === value}
+            onClick={() => setMode(value)}
+            className={`rounded-full px-3 py-2 text-sm font-semibold ${
+              mode === value
+                ? 'bg-pink-500 text-white'
+                : 'border border-neutral-700 text-neutral-300'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
 
-      <form
-        role="search"
-        onSubmit={(event) => {
-          event.preventDefault()
-          ;(document.activeElement as HTMLElement | null)?.blur() // fecha o teclado do celular
-        }}
-        className="sticky top-0 z-10 -mx-4 bg-neutral-950/95 px-4 py-2 backdrop-blur"
-      >
-        <label htmlFor="song-search" className="sr-only">
-          Nome da música
-        </label>
-        <div className="relative">
-          <input
-            id="song-search"
-            type="search"
-            inputMode="search"
-            enterKeyHint="search"
-            autoComplete="off"
-            autoCorrect="off"
-            spellCheck={false}
-            placeholder="Nome da música ou do artista"
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            className="w-full rounded-full border border-neutral-700 bg-neutral-900 py-3 pr-12 pl-4 text-base placeholder:text-neutral-500 focus:border-pink-400 focus:outline-none"
-          />
-          {text && (
-            <button
-              type="button"
-              aria-label="Limpar busca"
-              onClick={() => setText('')}
-              className="absolute top-1/2 right-2 h-9 w-9 -translate-y-1/2 rounded-full text-neutral-400 hover:text-neutral-100"
-            >
-              ✕
-            </button>
-          )}
-        </div>
-      </form>
+      {mode === 'lyrics' ? (
+        <NowPlayingLyrics
+          titleFor={(id) =>
+            queue.items.find((item) => item.videoId === id)?.track?.metadata?.title ??
+            titles[id] ??
+            null
+          }
+        />
+      ) : (
+        <>
+          <header className="space-y-1">
+            <h1 className="text-2xl font-bold text-pink-400">Escolha a música</h1>
+            <p className="text-sm text-neutral-400">
+              Copie o nome da música no SoundCloud e cole aqui. As que já foram preparadas aparecem
+              primeiro; o resto vem do YouTube.
+            </p>
+          </header>
 
-      <section aria-label="Resultados da busca" aria-live="polite" className="space-y-2">
-        {!searchable && (
-          <p className="text-sm text-neutral-500">
-            Digite pelo menos {MIN_QUERY_LENGTH} letras. As músicas parecidas aparecem aqui.
-          </p>
-        )}
-
-        {loading && <p className="text-sm text-neutral-400">Buscando…</p>}
-
-        {failedSearch && (
-          <div role="alert" className="rounded-lg border border-red-500/40 bg-red-950/40 p-3">
-            <p className="text-sm text-red-200">Não consegui buscar: {failedSearch}</p>
-            <button
-              type="button"
-              onClick={() => setRetry((n) => n + 1)}
-              className="mt-2 rounded-full border border-red-400/60 px-3 py-1 text-sm text-red-100"
-            >
-              Tentar de novo
-            </button>
-          </div>
-        )}
-
-        {answered && !failedSearch && shown.length === 0 && (
-          <p className="text-sm text-neutral-400">Nenhuma música encontrada para “{query}”.</p>
-        )}
-
-        {shown.length > 0 && (
-          <ul className={`space-y-2 ${loading ? 'opacity-60' : ''}`}>
-            {shown.map((result) => {
-              const done = queuedIds.has(result.video_id)
-              return (
-                <li key={result.video_id}>
-                  <button
-                    type="button"
-                    disabled={done}
-                    onClick={() => submit(result)}
-                    className="flex w-full items-center gap-3 rounded-lg bg-neutral-900 p-2 text-left active:bg-neutral-800 disabled:opacity-60"
-                  >
-                    {result.thumbnail_url ? (
-                      <img
-                        src={result.thumbnail_url}
-                        alt=""
-                        loading="lazy"
-                        className="aspect-video w-24 shrink-0 rounded bg-neutral-800 object-cover"
-                      />
-                    ) : (
-                      <span className="aspect-video w-24 shrink-0 rounded bg-neutral-800" />
-                    )}
-                    <span className="min-w-0 flex-1">
-                      <span className="line-clamp-2 text-sm font-medium">{result.title}</span>
-                      <span className="mt-0.5 block truncate text-xs text-neutral-400">
-                        {[result.channel, formatDuration(result.duration_s)]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </span>
-                      {result.cached && (
-                        <span className="mt-1 inline-block rounded bg-emerald-900 px-1.5 text-xs text-emerald-200">
-                          Pronta, sem espera
-                        </span>
-                      )}
-                    </span>
-                    <span className="shrink-0 pr-1 text-sm font-semibold text-pink-300">
-                      {done ? 'Na fila' : 'Adicionar'}
-                    </span>
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-      </section>
-
-      {(queue.items.length > 0 || failed.length > 0) && (
-        <section aria-label="Fila de músicas" aria-live="polite" className="space-y-2">
-          <h2 className="text-lg font-semibold">Fila ({queue.items.length})</h2>
-          <ol className="space-y-2">
-            {queue.items.map((item, index) => {
-              const track = item.track
-              const progress = track?.status === 'downloading' ? track.progress : null
-              const failedPrep = track?.status === 'error'
-              return (
-                <li
-                  key={item.videoId}
-                  className="rounded-lg border border-neutral-800 bg-neutral-900 p-3"
+          <form
+            role="search"
+            onSubmit={(event) => {
+              event.preventDefault()
+              ;(document.activeElement as HTMLElement | null)?.blur() // fecha o teclado do celular
+            }}
+            className="sticky top-0 z-10 -mx-4 bg-neutral-950/95 px-4 py-2 backdrop-blur"
+          >
+            <label htmlFor="song-search" className="sr-only">
+              Nome da música
+            </label>
+            <div className="relative">
+              <input
+                id="song-search"
+                type="search"
+                inputMode="search"
+                enterKeyHint="search"
+                autoComplete="off"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder="Nome da música ou do artista"
+                value={text}
+                onChange={(event) => setText(event.target.value)}
+                className="w-full rounded-full border border-neutral-700 bg-neutral-900 py-3 pr-12 pl-4 text-base placeholder:text-neutral-500 focus:border-pink-400 focus:outline-none"
+              />
+              {text && (
+                <button
+                  type="button"
+                  aria-label="Limpar busca"
+                  onClick={() => setText('')}
+                  className="absolute top-1/2 right-2 h-9 w-9 -translate-y-1/2 rounded-full text-neutral-400 hover:text-neutral-100"
                 >
-                  <p className="line-clamp-2 text-sm font-medium">
-                    <span className="mr-2 text-neutral-500">{index + 1}.</span>
-                    {track?.metadata?.title ?? titles[item.videoId] ?? item.videoId}
-                  </p>
-                  <p
-                    className={`mt-1 text-xs ${
-                      failedPrep
-                        ? 'text-red-300'
-                        : track?.status === 'ready'
-                          ? 'text-emerald-400'
-                          : 'text-neutral-400'
-                    }`}
+                  ✕
+                </button>
+              )}
+            </div>
+          </form>
+
+          <section aria-label="Resultados da busca" aria-live="polite" className="space-y-2">
+            {!searchable && (
+              <p className="text-sm text-neutral-500">
+                Digite pelo menos {MIN_QUERY_LENGTH} letras. As músicas parecidas aparecem aqui.
+              </p>
+            )}
+
+            {loading && <p className="text-sm text-neutral-400">Buscando…</p>}
+
+            {failedSearch && (
+              <div role="alert" className="rounded-lg border border-red-500/40 bg-red-950/40 p-3">
+                <p className="text-sm text-red-200">Não consegui buscar: {failedSearch}</p>
+                <button
+                  type="button"
+                  onClick={() => setRetry((n) => n + 1)}
+                  className="mt-2 rounded-full border border-red-400/60 px-3 py-1 text-sm text-red-100"
+                >
+                  Tentar de novo
+                </button>
+              </div>
+            )}
+
+            {answered && !failedSearch && shown.length === 0 && (
+              <p className="text-sm text-neutral-400">Nenhuma música encontrada para “{query}”.</p>
+            )}
+
+            {shown.length > 0 && (
+              <ul className={`space-y-2 ${loading ? 'opacity-60' : ''}`}>
+                {shown.map((result) => {
+                  const done = queuedIds.has(result.video_id)
+                  return (
+                    <li key={result.video_id}>
+                      <button
+                        type="button"
+                        disabled={done}
+                        onClick={() => submit(result)}
+                        className="flex w-full items-center gap-3 rounded-lg bg-neutral-900 p-2 text-left active:bg-neutral-800 disabled:opacity-60"
+                      >
+                        {result.thumbnail_url ? (
+                          <img
+                            src={result.thumbnail_url}
+                            alt=""
+                            loading="lazy"
+                            className="aspect-video w-24 shrink-0 rounded bg-neutral-800 object-cover"
+                          />
+                        ) : (
+                          <span className="aspect-video w-24 shrink-0 rounded bg-neutral-800" />
+                        )}
+                        <span className="min-w-0 flex-1">
+                          <span className="line-clamp-2 text-sm font-medium">{result.title}</span>
+                          <span className="mt-0.5 block truncate text-xs text-neutral-400">
+                            {[result.channel, formatDuration(result.duration_s)]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
+                          {result.cached && (
+                            <span className="mt-1 inline-block rounded bg-emerald-900 px-1.5 text-xs text-emerald-200">
+                              Pronta, sem espera
+                            </span>
+                          )}
+                        </span>
+                        <span className="shrink-0 pr-1 text-sm font-semibold text-pink-300">
+                          {done ? 'Na fila' : 'Adicionar'}
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </section>
+
+          {(queue.items.length > 0 || failed.length > 0) && (
+            <section aria-label="Fila de músicas" aria-live="polite" className="space-y-2">
+              <h2 className="text-lg font-semibold">Fila ({queue.items.length})</h2>
+              <ol className="space-y-2">
+                {queue.items.map((item, index) => {
+                  const track = item.track
+                  const progress = track?.status === 'downloading' ? track.progress : null
+                  const failedPrep = track?.status === 'error'
+                  return (
+                    <li
+                      key={item.videoId}
+                      className="rounded-lg border border-neutral-800 bg-neutral-900 p-3"
+                    >
+                      <p className="line-clamp-2 text-sm font-medium">
+                        <span className="mr-2 text-neutral-500">{index + 1}.</span>
+                        {track?.metadata?.title ?? titles[item.videoId] ?? item.videoId}
+                      </p>
+                      <p
+                        className={`mt-1 text-xs ${
+                          failedPrep
+                            ? 'text-red-300'
+                            : track?.status === 'ready'
+                              ? 'text-emerald-400'
+                              : 'text-neutral-400'
+                        }`}
+                      >
+                        {statusLabel(track)}
+                      </p>
+                      {progress != null && (
+                        <div className="mt-2 h-1 overflow-hidden rounded bg-neutral-800">
+                          <div
+                            className="h-full bg-pink-400"
+                            style={{ width: `${Math.round(progress * 100)}%` }}
+                          />
+                        </div>
+                      )}
+                      {failedPrep ? (
+                        <button
+                          type="button"
+                          onClick={() => void queue.retry(item.videoId).catch(console.error)}
+                          className="mt-2 rounded-full border border-neutral-600 px-3 py-1 text-xs"
+                        >
+                          Tentar de novo
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          aria-expanded={lyricsOpenId === item.videoId}
+                          onClick={() =>
+                            setLyricsOpenId((open) => (open === item.videoId ? null : item.videoId))
+                          }
+                          className="mt-2 rounded-full border border-neutral-600 px-3 py-1 text-xs"
+                        >
+                          {lyricsOpenId === item.videoId ? 'Fechar letras' : 'Escolher letra'}
+                        </button>
+                      )}
+                      {lyricsOpenId === item.videoId && !failedPrep && (
+                        <div className="mt-2">
+                          <LyricsPicker
+                            videoId={item.videoId}
+                            ready={Boolean(track?.metadata)}
+                            onChosen={() => setLyricsOpenId(null)}
+                          />
+                        </div>
+                      )}
+                    </li>
+                  )
+                })}
+                {failed.map(({ result, message }) => (
+                  <li
+                    key={`falhou-${result.video_id}`}
+                    className="rounded-lg border border-red-500/40 bg-red-950/40 p-3"
                   >
-                    {statusLabel(track)}
-                  </p>
-                  {progress != null && (
-                    <div className="mt-2 h-1 overflow-hidden rounded bg-neutral-800">
-                      <div
-                        className="h-full bg-pink-400"
-                        style={{ width: `${Math.round(progress * 100)}%` }}
-                      />
-                    </div>
-                  )}
-                  {failedPrep ? (
+                    <p className="line-clamp-2 text-sm font-medium">{result.title}</p>
+                    <p className="mt-1 text-xs text-red-300">{message}</p>
                     <button
                       type="button"
-                      onClick={() => void queue.retry(item.videoId).catch(console.error)}
+                      onClick={() => submit(result)}
                       className="mt-2 rounded-full border border-neutral-600 px-3 py-1 text-xs"
                     >
                       Tentar de novo
                     </button>
-                  ) : (
-                    <button
-                      type="button"
-                      aria-expanded={lyricsOpenId === item.videoId}
-                      onClick={() =>
-                        setLyricsOpenId((open) => (open === item.videoId ? null : item.videoId))
-                      }
-                      className="mt-2 rounded-full border border-neutral-600 px-3 py-1 text-xs"
-                    >
-                      {lyricsOpenId === item.videoId ? 'Fechar letras' : 'Escolher letra'}
-                    </button>
-                  )}
-                  {lyricsOpenId === item.videoId && !failedPrep && (
-                    <div className="mt-2">
-                      <LyricsPicker
-                        videoId={item.videoId}
-                        ready={Boolean(track?.metadata)}
-                        onChosen={() => setLyricsOpenId(null)}
-                      />
-                    </div>
-                  )}
-                </li>
-              )
-            })}
-            {failed.map(({ result, message }) => (
-              <li
-                key={`falhou-${result.video_id}`}
-                className="rounded-lg border border-red-500/40 bg-red-950/40 p-3"
-              >
-                <p className="line-clamp-2 text-sm font-medium">{result.title}</p>
-                <p className="mt-1 text-xs text-red-300">{message}</p>
-                <button
-                  type="button"
-                  onClick={() => submit(result)}
-                  className="mt-2 rounded-full border border-neutral-600 px-3 py-1 text-xs"
-                >
-                  Tentar de novo
-                </button>
-              </li>
-            ))}
-          </ol>
-        </section>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+        </>
       )}
     </main>
   )

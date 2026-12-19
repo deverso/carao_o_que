@@ -180,3 +180,20 @@ class HealthResponse(BaseModel):
 class NetworkInfo(BaseModel):
     # IPv4 (ou hostname) pelo qual o celular alcança este PC na LAN; None se não detectado.
     lan_ip: str | None = None
+
+
+class PlaybackReport(BaseModel):
+    """O que o player do PC está tocando (enviado a cada mudança e a cada poucos segundos)."""
+
+    video_id: str | None = None
+    position_s: float = Field(default=0, ge=0)
+    playing: bool = False
+    # Offset total da letra no PC (automático + ajuste manual), para o celular bater com ele.
+    offset_ms: int = 0
+
+
+class PlaybackState(PlaybackReport):
+    """Estado atual, com a posição já adiantada até o momento da resposta."""
+
+    # False quando o PC parou de mandar notícias (aba fechada, sem rede).
+    live: bool = False

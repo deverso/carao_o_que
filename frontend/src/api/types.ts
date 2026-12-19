@@ -136,3 +136,18 @@ export interface QueueResponse {
   version: number
   items: QueueEntry[]
 }
+
+/** O que o player do PC está tocando (PUT /api/playback). */
+export interface PlaybackReport {
+  video_id: string | null
+  position_s: number
+  playing: boolean
+  /** Offset total da letra no PC (automático + ajuste manual). */
+  offset_ms: number
+}
+
+/** GET /api/playback: posição já adiantada até o momento da resposta. */
+export interface PlaybackState extends PlaybackReport {
+  /** False quando o PC parou de mandar notícias. */
+  live: boolean
+}

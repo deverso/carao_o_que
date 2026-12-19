@@ -297,3 +297,25 @@ describe('RemotePage — letra', () => {
     )
   })
 })
+
+describe('RemotePage — modos', () => {
+  it('troca entre escolher música e ver a letra atual', async () => {
+    stubBackend((url) =>
+      url === '/api/playback'
+        ? json({ video_id: null, position_s: 0, playing: false, offset_ms: 0, live: false })
+        : json(found('', [])),
+    )
+    renderPage()
+
+    expect(screen.getByRole('button', { name: 'Escolher música' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Ver letra atual' }))
+    expect(await screen.findByText(/Nada tocando no PC agora/)).toBeInTheDocument()
+    expect(screen.queryByRole('searchbox')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Escolher música' }))
+    expect(screen.getByRole('searchbox', { name: 'Nome da música' })).toBeInTheDocument()
+  })
+})

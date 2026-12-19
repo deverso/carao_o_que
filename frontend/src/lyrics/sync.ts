@@ -60,3 +60,14 @@ export function saveOffset(videoId: string, offsetMs: number, storage: Storage =
   else map[videoId] = offsetMs
   storage.setItem(OFFSET_KEY, JSON.stringify(map))
 }
+
+export interface ActivePosition {
+  line: number
+  word: number
+}
+
+/** Linha e palavra ativas para o tempo da letra dado (ms). */
+export function activeAt(lines: LyricLine[], timeMs: number): ActivePosition {
+  const line = findActiveIndex(lines, timeMs)
+  return { line, word: line >= 0 ? findActiveWord(lines[line]!.words, timeMs) : -1 }
+}

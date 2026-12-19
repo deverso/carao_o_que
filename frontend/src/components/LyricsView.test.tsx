@@ -34,14 +34,18 @@ const none: Lyrics = {
 }
 
 function setup(fetchImpl: (path: string, init?: RequestInit) => Promise<Response>) {
-  vi.stubGlobal('fetch', vi.fn(fetchImpl))
+  // O player avisa o backend do que está tocando (PUT /api/playback); aqui só responde.
+  const fetchMock = vi.fn((path: string, init?: RequestInit) =>
+    path === '/api/playback' ? Promise.resolve(json({})) : fetchImpl(path, init),
+  )
+  vi.stubGlobal('fetch', fetchMock)
   const audio = document.createElement('audio')
   Object.defineProperty(audio, 'paused', { value: true, configurable: true })
   document.body.appendChild(audio)
   const ref = createRef<HTMLAudioElement>() as { current: HTMLAudioElement | null }
   ref.current = audio
   render(<LyricsView videoId={ID} audioRef={ref} />)
-  return audio
+  return Object.assign(audio, { fetchMock })
 }
 
 function activeText() {
@@ -237,5 +241,22 @@ describe('LyricsView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Buscar de novo' }))
     await screen.findByText('Primeira')
     expect(paths.at(-1)).toBe(`/api/tracks/${ID}/lyrics?refresh=true`)
+  })
+  it('conta ao backend o que está tocando, para o celular acompanhar', async () => {
+    const audio = setup(async () => json(synced))
+    Object.defineProperty(audio, 'currentTime', { value: 12.5, configurable: true })
+    Object.defineProperty(audio, 'paused', { value: false, configurable: true })
+    act(() => {
+      audio.dispatchEvent(new Event('play'))
+    })
+    const reports = audio.fetchMock.mock.calls
+      .filter(([path, init]) => path === '/api/playback' && init?.method === 'PUT')
+      .map(([, init]) => JSON.parse(String(init!.body)))
+    expect(reports.at(-1)).toEqual({
+      video_id: ID,
+      position_s: 12.5,
+      playing: true,
+      offset_ms: 0,
+    })
   })
 })
