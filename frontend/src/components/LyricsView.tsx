@@ -21,6 +21,27 @@ const SOURCE_LABEL: Record<Lyrics['source'], string> = {
   none: '',
 }
 
+/** Linha ativa com as palavras já cantadas pintadas, estilo karaokê. */
+function KaraokeLine({ words, activeWord }: { words: string[]; activeWord: number }) {
+  return (
+    <>
+      {words.map((word, i) => (
+        <span key={i}>
+          <span
+            data-sung={i <= activeWord ? 'true' : undefined}
+            className={`transition-colors duration-150 ${
+              i < activeWord ? 'text-pink-400' : i === activeWord ? 'text-pink-300' : 'text-white'
+            }`}
+          >
+            {word}
+          </span>
+          {i < words.length - 1 ? ' ' : ''}
+        </span>
+      ))}
+    </>
+  )
+}
+
 interface Props {
   videoId: string
   audioRef: RefObject<HTMLAudioElement | null>
@@ -55,7 +76,12 @@ export function LyricsView({ videoId, audioRef }: Props) {
   const autoOffsetMs = lyrics?.auto_offset_ms ?? 0
   // O ajuste manual (− / +) soma por cima do offset automático.
   const totalOffsetMs = autoOffsetMs + offsetMs
-  const active = useActiveLine(audioRef, lines, totalOffsetMs, synced && !editing)
+  const { line: active, word: activeWord } = useActiveLine(
+    audioRef,
+    lines,
+    totalOffsetMs,
+    synced && !editing,
+  )
 
   // Rolagem suave mantendo a linha ativa no centro.
   useEffect(() => {
@@ -201,7 +227,11 @@ export function LyricsView({ videoId, audioRef }: Props) {
                   .filter(Boolean)
                   .join(' ')}
               >
-                {line.text || '♪'}
+                {state === 'active' && line.words?.length ? (
+                  <KaraokeLine words={line.words.map((w) => w.text)} activeWord={activeWord} />
+                ) : (
+                  line.text || '♪'
+                )}
               </li>
             )
           })}

@@ -24,9 +24,17 @@ export interface TrackStatus {
   cover_url: string | null
 }
 
+export interface LyricWord {
+  text: string
+  start_ms: number
+  end_ms: number
+}
+
 export interface LyricLine {
   time_ms: number | null
   text: string
+  /** Tempos por palavra na escala do LRC; null em letras sem sincronia. */
+  words?: LyricWord[] | null
 }
 
 export type LyricsSource = 'lrclib' | 'manual' | 'none'
@@ -41,6 +49,8 @@ export interface Lyrics {
   /** Offset sugerido pela detecção de voz (positivo adianta a letra). */
   auto_offset_ms: number | null
   auto_offset_confidence: number | null
+  /** "voice" quando os tempos das palavras vieram da voz detectada. */
+  word_timing?: 'voice' | 'estimate' | null
 }
 
 export interface ToolStatus {

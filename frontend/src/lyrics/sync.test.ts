@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LyricLine } from '../api/types'
-import { findActiveIndex, loadOffset, lyricTime, saveOffset } from './sync'
+import { findActiveIndex, findActiveWord, loadOffset, lyricTime, saveOffset } from './sync'
 
 const lines: LyricLine[] = [
   { time_ms: 1000, text: 'a' },
@@ -41,5 +41,19 @@ describe('offset', () => {
     expect(loadOffset('c')).toBe(0)
     saveOffset('a', 0)
     expect(localStorage.getItem('karaoke.lyricsOffset.v1')).toBe('{"b":-250}')
+  })
+})
+
+describe('findActiveWord', () => {
+  const words = [
+    { text: 'a', start_ms: 100, end_ms: 200 },
+    { text: 'b', start_ms: 200, end_ms: 400 },
+  ]
+  it('acha a última palavra que já começou', () => {
+    expect(findActiveWord(words, 50)).toBe(-1)
+    expect(findActiveWord(words, 150)).toBe(0)
+    expect(findActiveWord(words, 200)).toBe(1)
+    expect(findActiveWord(words, 9999)).toBe(1)
+    expect(findActiveWord(null, 100)).toBe(-1)
   })
 })

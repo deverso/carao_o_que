@@ -42,10 +42,18 @@ class ProcessRequest(BaseModel):
     url: str = Field(min_length=1)
 
 
+class LyricWord(BaseModel):
+    text: str
+    start_ms: int
+    end_ms: int
+
+
 class LyricLine(BaseModel):
     # None quando a letra não é sincronizada (texto simples).
     time_ms: int | None
     text: str
+    # Tempos por palavra (escala do LRC). Calculados na resposta, não gravados.
+    words: list[LyricWord] | None = None
 
 
 class LyricsSource(str, Enum):
@@ -65,6 +73,8 @@ class Lyrics(BaseModel):
     # positivo adianta a letra). None quando não deu para estimar.
     auto_offset_ms: int | None = None
     auto_offset_confidence: float | None = None
+    # "voice" quando os tempos das palavras usaram a voz detectada; "estimate" sem ela.
+    word_timing: str | None = None
 
 
 class LyricsUpdate(BaseModel):

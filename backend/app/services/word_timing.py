@@ -1,0 +1,100 @@
+"""Tempo de cada palavra dentro das linhas do LRC (estimativa leve).
+
+Distribui as palavras de cada linha pelos trechos com voz que caem entre o
+início da linha e o da próxima, proporcional ao número de sílabas. Sem dados
+de voz, usa uma duração típica de canto a partir do início da linha.
+
+Todos os tempos devolvidos estão na escala do LRC (a mesma de `time_ms`).
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+Segment = tuple[int, int]
+
+_VOWELS = re.compile(r"[aeiouyáéíóúâêôãõàüï]+", re.IGNORECASE)
+# Tempo médio por sílaba cantada, usado sem dados de voz ou como teto da linha.
+MS_PER_SYLLABLE = 280
+MIN_LINE_MS = 600
+DEFAULT_LAST_LINE_MS = 4000
+
+
+@dataclass
+class TimedWord:
+    text: str
+    start_ms: int
+    end_ms: int
+
+
+def syllables(word: str) -> int:
+    return max(1, len(_VOWELS.findall(word)))
+
+
+def _intersect(segments: list[Segment], start: int, end: int) -> list[Segment]:
+    out = []
+    for a, b in segments:
+        if b <= start:
+            continue
+        if a >= end:
+            break
+        out.append((max(a, start), min(b, end)))
+    return out
+
+
+def _spread(words: list[str], intervals: list[Segment]) -> list[TimedWord]:
+    """Reparte as palavras pelo tempo total dos intervalos, por sílabas."""
+    weights = [syllables(w) for w in words]
+    total_w = sum(weights)
+    total_t = sum(b - a for a, b in intervals)
+
+    def at(position: float) -> int:
+        """Converte posição (0..total_t) no tempo real, pulando os silêncios."""
+        for a, b in intervals:
+            if position <= b - a:
+                return round(a + position)
+            position -= b - a
+        return intervals[-1][1]
+
+    result = []
+    acc = 0
+    for word, weight in zip(words, weights, strict=True):
+        start = at(total_t * acc / total_w)
+        acc += weight
+        end = at(total_t * acc / total_w)
+        result.append(TimedWord(word, start, max(end, start + 1)))
+    return result
+
+
+def line_words(
+    text: str,
+    start_ms: int,
+    next_start_ms: int | None,
+    segments: list[Segment] | None,
+    offset_ms: int = 0,
+) -> list[TimedWord]:
+    """Palavras de uma linha com tempos. `offset_ms` converte LRC -> áudio
+    (áudio = LRC − offset), na mesma convenção do player."""
+    words = text.split()
+    if not words:
+        return []
+    sung_ms = sum(syllables(w) for w in words) * MS_PER_SYLLABLE
+    end_ms = next_start_ms if next_start_ms is not None else start_ms + DEFAULT_LAST_LINE_MS
+    end_ms = max(end_ms, start_ms + MIN_LINE_MS)
+
+    intervals: list[Segment] = []
+    if segments:
+        # Voz pode começar um pouco antes do tempo do LRC: tolera 150 ms.
+        audio_start = start_ms - offset_ms - 150
+        # ...e a próxima linha pode começar um pouco antes do LRC: corta 150 ms do fim.
+        audio_end = end_ms - offset_ms - 150
+        voiced = _intersect(segments, audio_start, audio_end)
+        voiced_ms = sum(b - a for a, b in voiced)
+        # Exige voz suficiente para não esticar uma palavra por uma pausa longa.
+        if voiced_ms >= min(sung_ms, audio_end - audio_start) * 0.4:
+            intervals = [(a + offset_ms, b + offset_ms) for a, b in voiced]
+
+    if not intervals:
+        intervals = [(start_ms, min(end_ms, start_ms + max(sung_ms, MIN_LINE_MS)))]
+    return _spread(words, intervals)

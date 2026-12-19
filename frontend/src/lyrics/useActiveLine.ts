@@ -1,28 +1,38 @@
 import { useEffect, useState, type RefObject } from 'react'
 import type { LyricLine } from '../api/types'
-import { findActiveIndex, lyricTime } from './sync'
+import { findActiveIndex, findActiveWord, lyricTime } from './sync'
+
+export interface ActivePosition {
+  line: number
+  word: number
+}
+
+const NONE: ActivePosition = { line: -1, word: -1 }
 
 /**
  * Relógio único ancorado no áudio: lê `audio.currentTime` a cada frame
- * (requestAnimationFrame) e só re-renderiza quando a linha ativa muda.
+ * (requestAnimationFrame) e só re-renderiza quando a linha ou a palavra ativa muda.
  */
 export function useActiveLine(
   audioRef: RefObject<HTMLAudioElement | null>,
   lines: LyricLine[],
   offsetMs: number,
   enabled: boolean,
-): number {
-  const [active, setActive] = useState(-1)
+): ActivePosition {
+  const [active, setActive] = useState<ActivePosition>(NONE)
 
   useEffect(() => {
     const audio = audioRef.current
     if (!audio || !enabled || lines.length === 0) {
-      setActive(-1)
+      setActive(NONE)
       return
     }
     let frame = 0
     const tick = () => {
-      setActive(findActiveIndex(lines, lyricTime(audio.currentTime, offsetMs)))
+      const t = lyricTime(audio.currentTime, offsetMs)
+      const line = findActiveIndex(lines, t)
+      const word = line >= 0 ? findActiveWord(lines[line]!.words, t) : -1
+      setActive((prev) => (prev.line === line && prev.word === word ? prev : { line, word }))
       if (!audio.paused) frame = requestAnimationFrame(tick)
     }
     const start = () => {

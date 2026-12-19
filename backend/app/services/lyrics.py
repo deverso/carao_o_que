@@ -11,9 +11,10 @@ import httpx
 
 from app.config import Settings
 from app.lrc import ParsedLyrics, parse_lyrics
-from app.models import LyricLine, Lyrics, LyricsSource, TrackMetadata
+from app.models import LyricLine, Lyrics, LyricsSource, LyricWord, TrackMetadata
 from app.services.cache import LYRICS_FILE, MANUAL_LYRICS_FILE, TrackCache
-from app.services.vocal_activity import VocalActivityService
+from app.services.vocal_activity import VocalActivityService, estimate_offset
+from app.services.word_timing import line_words
 
 log = logging.getLogger(__name__)
 
@@ -117,26 +118,55 @@ class LyricsService:
         self.client = client
         self.vocals = vocals
 
+    def _enrich(self, lyrics: Lyrics) -> Lyrics:
+        """Acrescenta offset automático e tempos por palavra (não gravados no lyrics.json)."""
+        if not lyrics.synced:
+            return lyrics
+        segments = None
+        if self.vocals is not None and self.cache.is_ready(lyrics.video_id):
+            segments = self.vocals.segments(lyrics.video_id)
+
+        update: dict[str, object] = {}
+        offset = 0
+        if segments:
+            times = [ln.time_ms for ln in lyrics.lines if ln.time_ms is not None and ln.text]
+            estimate = estimate_offset(times, segments)
+            if estimate is not None:
+                log.info(
+                    "%s: offset automático %+d ms (confiança %.2f)",
+                    lyrics.video_id,
+                    estimate.offset_ms,
+                    estimate.confidence,
+                )
+                offset = estimate.offset_ms
+                update["auto_offset_ms"] = estimate.offset_ms
+                update["auto_offset_confidence"] = estimate.confidence
+
+        lines = []
+        for i, line in enumerate(lyrics.lines):
+            if line.time_ms is None:
+                lines.append(line)
+                continue
+            following = next(
+                (n.time_ms for n in lyrics.lines[i + 1 :] if n.time_ms is not None), None
+            )
+            words = line_words(line.text, line.time_ms, following, segments, offset)
+            lines.append(
+                line.model_copy(
+                    update={
+                        "words": [
+                            LyricWord(text=w.text, start_ms=w.start_ms, end_ms=w.end_ms)
+                            for w in words
+                        ]
+                    }
+                )
+            )
+        update["lines"] = lines
+        update["word_timing"] = "voice" if segments else "estimate"
+        return lyrics.model_copy(update=update)
+
     async def with_auto_offset(self, lyrics: Lyrics) -> Lyrics:
-        """Acrescenta o offset estimado pela voz (não é gravado no lyrics.json)."""
-        if not lyrics.synced or self.vocals is None or not self.cache.is_ready(lyrics.video_id):
-            return lyrics
-        times = [line.time_ms for line in lyrics.lines if line.time_ms is not None and line.text]
-        estimate = await asyncio.to_thread(self.vocals.estimate, lyrics.video_id, times)
-        if estimate is None:
-            return lyrics
-        log.info(
-            "%s: offset automático %+d ms (confiança %.2f)",
-            lyrics.video_id,
-            estimate.offset_ms,
-            estimate.confidence,
-        )
-        return lyrics.model_copy(
-            update={
-                "auto_offset_ms": estimate.offset_ms,
-                "auto_offset_confidence": estimate.confidence,
-            }
-        )
+        return await asyncio.to_thread(self._enrich, lyrics)
 
     def _load_cached(self, video_id: str) -> Lyrics | None:
         data = self.cache.read_json(video_id, LYRICS_FILE)

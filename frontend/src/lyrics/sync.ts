@@ -1,4 +1,4 @@
-import type { LyricLine } from '../api/types'
+import type { LyricLine, LyricWord } from '../api/types'
 
 /**
  * Índice da linha ativa para o tempo dado (ms), ou -1 antes da primeira linha.
@@ -17,6 +17,17 @@ export function findActiveIndex(lines: LyricLine[], timeMs: number): number {
     } else {
       hi = mid - 1
     }
+  }
+  return found
+}
+
+/** Índice da palavra atual (última que já começou) ou -1 antes da primeira. */
+export function findActiveWord(words: LyricWord[] | null | undefined, timeMs: number): number {
+  if (!words) return -1
+  let found = -1
+  for (let i = 0; i < words.length; i++) {
+    if (words[i]!.start_ms <= timeMs) found = i
+    else break
   }
   return found
 }

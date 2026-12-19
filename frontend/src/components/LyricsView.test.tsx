@@ -129,6 +129,48 @@ describe('LyricsView', () => {
     expect(activeText()).toBe('Segunda')
   })
 
+  it('pinta as palavras já cantadas na linha ativa', async () => {
+    const withWords: Lyrics = {
+      ...synced,
+      lines: [
+        {
+          time_ms: 1000,
+          text: 'Doente de amor',
+          words: [
+            { text: 'Doente', start_ms: 1000, end_ms: 1400 },
+            { text: 'de', start_ms: 1400, end_ms: 1600 },
+            { text: 'amor', start_ms: 1600, end_ms: 2000 },
+          ],
+        },
+        {
+          time_ms: 3000,
+          text: 'Segunda',
+          words: [{ text: 'Segunda', start_ms: 3000, end_ms: 3500 }],
+        },
+      ],
+    }
+    const audio = setup(async () => json(withWords))
+    await screen.findByText('Segunda')
+
+    const sung = () =>
+      Array.from(document.querySelectorAll('[data-sung="true"]')).map((el) => el.textContent)
+
+    audio.currentTime = 1.45
+    await act(async () => {
+      audio.dispatchEvent(new Event('seeked'))
+      await new Promise((r) => requestAnimationFrame(() => r(null)))
+    })
+    expect(activeText()).toBe('Doente de amor')
+    expect(sung()).toEqual(['Doente', 'de'])
+
+    audio.currentTime = 1.7
+    await act(async () => {
+      audio.dispatchEvent(new Event('seeked'))
+      await new Promise((r) => requestAnimationFrame(() => r(null)))
+    })
+    expect(sung()).toEqual(['Doente', 'de', 'amor'])
+  })
+
   it('"Buscar de novo" pede refresh ao backend', async () => {
     const paths: string[] = []
     setup(async (path) => {
