@@ -1,4 +1,4 @@
-import type { HealthResponse, Lyrics, TrackStatus } from './types'
+import type { HealthResponse, Lyrics, NetworkInfo, SearchResponse, TrackStatus } from './types'
 
 export class ApiError extends Error {
   readonly status: number
@@ -35,6 +35,16 @@ export function processTrack(url: string): Promise<TrackStatus> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ url }),
   })
+}
+
+/** IP do PC na LAN, para o QR Code da tela do celular. */
+export function getNetworkInfo(signal?: AbortSignal): Promise<NetworkInfo> {
+  return request<NetworkInfo>('/api/network', { signal })
+}
+
+/** Busca pelo nome: faixas em cache primeiro, depois YouTube. Vazio lista o cache. */
+export function searchTracks(query: string, signal?: AbortSignal): Promise<SearchResponse> {
+  return request<SearchResponse>(`/api/search?q=${encodeURIComponent(query)}`, { signal })
 }
 
 export function getTrackStatus(videoId: string, signal?: AbortSignal): Promise<TrackStatus> {

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { AddTrackForm } from './components/AddTrackForm'
+import ConnectPhone from './components/ConnectPhone'
 import { HealthPanel } from './components/HealthPanel'
 import { Preview } from './components/Preview'
 import { QueueList } from './components/QueueList'
@@ -32,6 +33,7 @@ export default function App() {
           onRetry={(id) => void queue.retry(id).catch(console.error)}
         />
       </section>
+      <ConnectPhone />
     </main>
   )
 }

@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
-from app.api import debug, health, tracks
+from app.api import debug, health, network, search, tracks
 from app.config import Settings, get_settings
 from app.services.container import Services, build_services
 
@@ -28,6 +28,8 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
     )
     app.include_router(health.router)
     app.include_router(tracks.router)
+    app.include_router(search.router)
+    app.include_router(network.router)
     app.include_router(debug.router)  # DEBUG TEMPORÁRIO
     return app
 

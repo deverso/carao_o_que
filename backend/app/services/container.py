@@ -8,6 +8,7 @@ from app.config import Settings
 from app.services.cache import TrackCache
 from app.services.jobs import JobManager
 from app.services.lyrics import LrclibClient, LyricsService
+from app.services.search import SearchService, YouTubeSearcher, YtDlpSearcher
 from app.services.separator import DemucsSeparator, Separator
 from app.services.vocal_activity import VocalActivityService
 from app.services.word_alignment import WordAlignmentService
@@ -20,6 +21,7 @@ class Services:
     cache: TrackCache
     jobs: JobManager
     lyrics: LyricsService
+    search: SearchService
 
 
 def build_services(
@@ -27,6 +29,7 @@ def build_services(
     downloader: Downloader | None = None,
     separator: Separator | None = None,
     lrclib: LrclibClient | None = None,
+    searcher: YouTubeSearcher | None = None,
 ) -> Services:
     cache = TrackCache(settings.cache_dir)
     jobs = JobManager(
@@ -38,4 +41,7 @@ def build_services(
     vocals = VocalActivityService(cache)
     alignment = WordAlignmentService(cache, vocals.vocals) if settings.word_alignment else None
     lyrics = LyricsService(cache, lrclib or LrclibClient(settings), vocals, alignment)
-    return Services(settings=settings, cache=cache, jobs=jobs, lyrics=lyrics)
+    search = SearchService(
+        cache, searcher or YtDlpSearcher(), max_duration_s=settings.max_duration_s
+    )
+    return Services(settings=settings, cache=cache, jobs=jobs, lyrics=lyrics, search=search)

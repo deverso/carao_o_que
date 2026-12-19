@@ -37,7 +37,7 @@ function subtitle(item: QueueItem): string | null {
 
 export function QueueList({ items, selectedId, onSelect, onRemove, onMove, onRetry }: Props) {
   if (items.length === 0) {
-    return <p className="text-sm text-neutral-500">A fila está vazia. Cole uma URL acima.</p>
+    return <p className="text-sm text-neutral-500">A fila está vazia. Busque uma música acima.</p>
   }
 
   return (

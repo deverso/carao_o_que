@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
-import type { HealthResponse, TrackStatus } from './api/types'
+import type { HealthResponse, NetworkInfo, TrackStatus } from './api/types'
 
 const health: HealthResponse = {
   status: 'degraded',
@@ -17,6 +17,8 @@ const health: HealthResponse = {
   },
   cache_dir: 'data/cache',
 }
+
+const network: NetworkInfo = { lan_ip: '192.168.0.10' }
 
 const ID = 'dQw4w9WgXcQ'
 
@@ -59,7 +61,11 @@ afterEach(() => {
 
 describe('App', () => {
   it('mostra o status das dependências quando o backend responde', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(health)))
+    // Cada chamada devolve uma Response nova: o corpo só pode ser lido uma vez.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string) => (path === '/api/network' ? json(network) : json(health))),
+    )
     render(<App />)
     expect(await screen.findByText(/funcionando com pendências/)).toBeInTheDocument()
     expect(screen.getByText(/PyTorch não instalado/)).toBeInTheDocument()
@@ -67,7 +73,13 @@ describe('App', () => {
   })
 
   it('mostra erro quando o backend está fora do ar', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string) => {
+        if (path === '/api/network') return json(network)
+        throw new TypeError('Failed to fetch')
+      }),
+    )
     render(<App />)
     expect(await screen.findByRole('alert')).toHaveTextContent('Failed to fetch')
   })
@@ -76,6 +88,7 @@ describe('App', () => {
     let current = status('downloading', { progress: 0.42 })
     const fetchMock = vi.fn(async (path: string) => {
       if (path === '/health') return json(health)
+      if (path === '/api/network') return json(network)
       if (path === '/api/tracks/process') return json(status('queued'), { status: 202 })
       if (path.endsWith('/status')) return json(current)
       throw new Error(`rota inesperada ${path}`)
@@ -113,11 +126,11 @@ describe('App', () => {
   it('mostra o erro do backend para URL inválida', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (path: string) =>
-        path === '/health'
-          ? json(health)
-          : json({ detail: 'não é uma URL do YouTube' }, { status: 422 }),
-      ),
+      vi.fn(async (path: string) => {
+        if (path === '/health') return json(health)
+        if (path === '/api/network') return json(network)
+        return json({ detail: 'não é uma URL do YouTube' }, { status: 422 })
+      }),
     )
     render(<App />)
     fireEvent.change(screen.getByLabelText(/URL do YouTube/), {
