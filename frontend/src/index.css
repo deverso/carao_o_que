@@ -64,7 +64,37 @@
   animation: k-in 350ms ease-out both;
 }
 
+/* Retorno da frase: entra com um pulo, fica um pouco e sai subindo até sumir. */
+@keyframes k-feedback {
+  0% {
+    opacity: 0;
+    transform: translateY(0.4em) scale(0.8);
+  }
+  8% {
+    opacity: 1;
+    transform: translateY(0) scale(1.08);
+  }
+  14% {
+    transform: translateY(0) scale(1);
+  }
+  78% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-1.2em) scale(1);
+  }
+}
+.k-feedback {
+  animation: k-feedback var(--k-feedback-ms, 2400ms) ease-out both;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .k-feedback {
+    animation-name: k-in;
+    animation-duration: 1ms;
+  }
   .k-in {
     animation-duration: 1ms;
   }

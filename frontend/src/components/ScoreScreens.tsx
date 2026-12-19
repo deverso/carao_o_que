@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import type { RankingEntry, ScoreResult } from '../api/types'
 import type { Feedback } from '../scoring/scorer'
+import { FEEDBACK_MS } from '../scoring/useScoring'
 
 export const SHOW_SCORE_MS = 6000
 
@@ -11,7 +12,8 @@ export function FeedbackBadge({ label }: { label: Feedback }) {
   return (
     <p
       role="status"
-      className={`k-in pointer-events-none absolute inset-x-0 top-[6vh] z-[35] text-center text-[6vh] font-black tracking-wide drop-shadow-[0_3px_6px_rgba(0,0,0,0.9)] ${color}`}
+      style={{ '--k-feedback-ms': `${FEEDBACK_MS}ms` } as CSSProperties}
+      className={`k-feedback pointer-events-none absolute inset-x-0 top-[6vh] z-[35] text-center text-[6vh] font-black tracking-wide drop-shadow-[0_3px_6px_rgba(0,0,0,0.9)] ${color}`}
     >
       {label}
     </p>

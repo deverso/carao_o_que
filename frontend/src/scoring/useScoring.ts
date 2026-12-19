@@ -4,7 +4,8 @@ import type { Melody } from '../api/types'
 import { Scorer, type Feedback, type ScoreSummary } from './scorer'
 
 export const SAMPLE_MS = 50
-export const FEEDBACK_MS = 1600
+/** Tempo total do retorno na tela, incluindo a saída subindo (ver .k-feedback). */
+export const FEEDBACK_MS = 2400
 
 export interface ScoringState {
   /** A música tem melodia de referência (dá para pontuar com o microfone ligado). */
