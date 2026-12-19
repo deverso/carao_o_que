@@ -2,6 +2,7 @@ import { dbToGain, getAudioBus, type AudioBus } from '../audio/graph'
 import { detectNote } from '../scoring/pitch'
 import { presetById, type PresetId } from './settings'
 import type { SoftTuneNode } from './tune/node'
+import { TUNE_LATENCY_S } from './tune/core'
 
 /**
  * Pedido ao navegador com a menor latência possível: sem cancelamento de eco, sem
@@ -34,6 +35,30 @@ function impulse(ctx: BaseAudioContext, seconds: number): AudioBuffer {
 }
 
 const RAMP_S = 0.05
+/** O DynamicsCompressor do navegador olha 6 ms à frente: atrasa o sinal nesse tanto. */
+export const COMPRESSOR_LATENCY_S = 0.006
+
+export interface LatencyStage {
+  name: string
+  ms: number
+}
+
+/** Números para os medidores de atraso (ms). null = o navegador não informa. */
+export interface LatencyReport {
+  sampleRate: number
+  inputSampleRate: number | null
+  /** Buffer de processamento do áudio do navegador. */
+  baseMs: number | null
+  /** Do navegador até sair no fone/caixa (driver + aparelho). */
+  outputMs: number | null
+  /** Do microfone até o navegador, como o navegador informa. */
+  inputMs: number | null
+  /** Etapas do próprio app no caminho da voz. */
+  stages: LatencyStage[]
+}
+
+const toMs = (s: number | undefined | null) =>
+  typeof s === 'number' && Number.isFinite(s) ? Math.round(s * 10000) / 10 : null
 
 // Nível automático: mede a voz só quando a pessoa está cantando (acima do portão).
 export const LEVEL_GATE_DB = -45
@@ -90,7 +115,9 @@ export class MicEngine {
   constructor(bus: AudioBus = getAudioBus()) {
     this.ctx = bus.ctx
     const c = this.ctx
-    const out = bus.output
+    // A voz vai direto para a saída: o limitador do player olha 6 ms à frente e atrasaria
+    // o retorno de quem canta.
+    const out = c.destination
     this.input = c.createGain()
     this.highpass = c.createBiquadFilter()
     this.highpass.type = 'highpass'
@@ -259,6 +286,43 @@ export class MicEngine {
     this.delay.delayTime.setTargetAtTime(p.echoDelay, now, RAMP_S)
     this.feedback.gain.setTargetAtTime(p.echoFeedback, now, RAMP_S)
     this.echoLevel.gain.setTargetAtTime(p.echo, now, RAMP_S)
+  }
+
+  /** Atrasos conhecidos no caminho da voz, para os medidores. */
+  latencyReport(): LatencyReport {
+    const settings = this.stream?.getAudioTracks()[0]?.getSettings() as
+      (MediaTrackSettings & { latency?: number }) | undefined
+    const stages: LatencyStage[] = [
+      { name: 'Volume da voz automático', ms: this.compressorOn ? COMPRESSOR_LATENCY_S * 1000 : 0 },
+      {
+        name: 'Afinação suave',
+        ms: this.tuneOn && this.tune ? Math.round(TUNE_LATENCY_S * 10000) / 10 : 0,
+      },
+      { name: 'Reverb e eco (em paralelo, não atrasam a voz)', ms: 0 },
+    ]
+    return {
+      sampleRate: this.ctx.sampleRate,
+      inputSampleRate: settings?.sampleRate ?? null,
+      baseMs: toMs(this.ctx.baseLatency),
+      outputMs: toMs((this.ctx as AudioContext & { outputLatency?: number }).outputLatency),
+      inputMs: toMs(settings?.latency),
+      stages,
+    }
+  }
+
+  /** Teste de ida e volta (fone encostado no microfone). A voz fica muda durante o teste. */
+  async measureRoundTrip(): Promise<number | null> {
+    if (!this.source) throw new Error('microfone desligado')
+    const { measureRoundTrip } = await import('./latency/roundTrip')
+    const now = this.ctx.currentTime
+    const gain = this.volume.gain.value
+    this.volume.gain.cancelScheduledValues(now)
+    this.volume.gain.setValueAtTime(0, now)
+    try {
+      return await measureRoundTrip(this.ctx, this.source)
+    } finally {
+      this.volume.gain.setTargetAtTime(gain, this.ctx.currentTime, RAMP_S)
+    }
   }
 
   /** Solta o microfone e tira a voz da saída (o áudio do player continua). */

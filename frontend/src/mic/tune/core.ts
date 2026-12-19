@@ -27,6 +27,8 @@ const SILENCE_RMS = 0.003 // ~ -50 dBFS
 const MAX_REFERENCE_PULL = 2
 const PITCH_SMOOTH_MS = 60
 const WINDOW_S = 0.0213
+/** Atraso médio que a afinação acrescenta (meia janela das cabeças de leitura). */
+export const TUNE_LATENCY_S = WINDOW_S / 2
 const MIN_WET_SHIFT = 0.03 // semitons
 
 const hzToMidi = (hz: number) => 69 + 12 * Math.log2(hz / 440)

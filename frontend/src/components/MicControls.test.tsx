@@ -30,6 +30,8 @@ function control(patch: Partial<MicControl> = {}): MicControl {
     waitingGesture: false,
     error: null,
     readNote: () => null,
+    latency: () => null,
+    measureRoundTrip: () => Promise.resolve(null),
     setTuneReference: vi.fn(),
     tuneFailed: false,
     ...patch,

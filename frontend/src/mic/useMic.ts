@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { listMics, MicEngine } from './engine'
+import { listMics, MicEngine, type LatencyReport } from './engine'
 import { loadSettings, saveSettings, type MicSettings } from './settings'
 
 export interface MicControl {
@@ -13,6 +13,10 @@ export interface MicControl {
   error: string | null
   /** Nota cantada agora (MIDI) para a pontuação; null sem microfone ou em silêncio. */
   readNote: () => number | null
+  /** Atrasos conhecidos (navegador, aparelho e etapas do app); null sem microfone. */
+  latency: () => LatencyReport | null
+  /** Teste de ida e volta com o fone encostado no microfone (ms), null se não ouviu. */
+  measureRoundTrip: () => Promise<number | null>
   /** Nota da melodia original agora (MIDI), para onde a afinação suave puxa. */
   setTuneReference: (midi: number | null) => void
   /** A afinação suave não pôde ser carregada neste navegador. */
@@ -156,7 +160,20 @@ export function useMic(
     engineRef.current?.setTuneReference(midi)
   }, [])
 
+  const latency = useCallback(
+    () => (live ? (engineRef.current?.latencyReport() ?? null) : null),
+    [live],
+  )
+  const measureRoundTrip = useCallback(async () => {
+    const engine = engineRef.current
+    if (!engine || !live) return null
+    await engine.resume()
+    return engine.measureRoundTrip()
+  }, [live])
+
   return {
+    latency,
+    measureRoundTrip,
     settings,
     update,
     devices,

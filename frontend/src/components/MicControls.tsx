@@ -1,6 +1,7 @@
 import { formatDb, TRIM_LIMIT_DB } from '../audio/trims'
 import type { Levels } from '../audio/useLevels'
 import type { MicControl } from '../mic/useMic'
+import { LatencyMeters } from './LatencyMeters'
 import { PRESETS, TUNE_STRENGTH_MAX, TUNE_STRENGTH_MIN, type PresetId } from '../mic/settings'
 
 /** Ajuste fino em dB sobre o automático; duplo clique volta para 0. */
@@ -203,6 +204,14 @@ export function MicControls({ mic, levels }: { mic: MicControl; levels: Levels }
           {error}
         </p>
       )}
+      <details className="text-sm text-neutral-300">
+        <summary className="cursor-pointer text-xs text-neutral-400">
+          Medidores de atraso da voz
+        </summary>
+        <div className="mt-2">
+          <LatencyMeters mic={mic} />
+        </div>
+      </details>
     </div>
   )
 }
