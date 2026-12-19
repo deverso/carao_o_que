@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     # Tempo máximo da separação, em segundos (CPU pode levar vários minutos).
     demucs_timeout_s: int = 60 * 30
 
+    # Alinhamento palavra por palavra com o modelo MMS (precisa do extra [alignment]).
+    word_alignment: bool = True
+
     # Letras.
     lrclib_base_url: str = "https://lrclib.net"
     lrclib_timeout_s: float = 10.0

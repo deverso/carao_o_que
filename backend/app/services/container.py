@@ -10,6 +10,7 @@ from app.services.jobs import JobManager
 from app.services.lyrics import LrclibClient, LyricsService
 from app.services.separator import DemucsSeparator, Separator
 from app.services.vocal_activity import VocalActivityService
+from app.services.word_alignment import WordAlignmentService
 from app.services.youtube import Downloader, YtDlpDownloader
 
 
@@ -34,5 +35,7 @@ def build_services(
         downloader or YtDlpDownloader(),
         separator or DemucsSeparator(settings),
     )
-    lyrics = LyricsService(cache, lrclib or LrclibClient(settings), VocalActivityService(cache))
+    vocals = VocalActivityService(cache)
+    alignment = WordAlignmentService(cache, vocals.vocals) if settings.word_alignment else None
+    lyrics = LyricsService(cache, lrclib or LrclibClient(settings), vocals, alignment)
     return Services(settings=settings, cache=cache, jobs=jobs, lyrics=lyrics)

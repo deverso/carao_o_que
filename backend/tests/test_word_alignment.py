@@ -1,0 +1,150 @@
+import string
+import threading
+
+import numpy as np
+
+from app.models import LyricLine, Lyrics, LyricsSource, TrackMetadata
+from app.services.cache import TrackCache
+from app.services.lyrics import LrclibClient, LyricsService
+from app.services.vocal_activity import SAMPLE_RATE
+from app.services.word_alignment import (
+    LineSpec,
+    WordAlignmentService,
+    align_line,
+    ctc_viterbi,
+    lyrics_key,
+    tokenize_word,
+)
+from app.services.youtube import canonical_url
+
+VID = "dQw4w9WgXcQ"
+VOCAB = {"<blank>": 0, **{c: i + 1 for i, c in enumerate(string.ascii_lowercase)}, "'": 27}
+FRAME = 320  # amostras por frame (20 ms)
+
+
+class FakeAligner:
+    """Lê o token "cantado" codificado na amplitude de cada frame do áudio."""
+
+    vocab = VOCAB
+    blank = 0
+    frame_ms = 20.0
+
+    def log_probs(self, samples):
+        frames = len(samples) // FRAME
+        ids = np.rint(samples[: frames * FRAME].reshape(frames, FRAME).mean(axis=1) * 100)
+        lp = np.full((frames, len(VOCAB)), np.log(0.01 / len(VOCAB)), dtype=np.float32)
+        lp[np.arange(frames), ids.astype(int)] = np.log(0.9)
+        return lp
+
+
+def render(script, total_ms):
+    """script: [(início_ms, palavra)]; cada letra dura 60 ms (3 frames)."""
+    samples = np.zeros(total_ms * SAMPLE_RATE // 1000, dtype=np.float32)
+    for start, word in script:
+        t = start
+        for ch in word:
+            a, b = t * SAMPLE_RATE // 1000, (t + 60) * SAMPLE_RATE // 1000
+            samples[a:b] = VOCAB[ch] / 100
+            t += 60
+    return samples
+
+
+def test_tokenize_strips_accents_and_unknown_chars():
+    assert tokenize_word("Remédio,", VOCAB) == [VOCAB[c] for c in "remedio"]
+    assert tokenize_word("ação", VOCAB) == [VOCAB[c] for c in "acao"]
+    assert tokenize_word("...", VOCAB) == []
+
+
+def test_ctc_viterbi_finds_tokens_and_handles_repeats():
+    lp = np.full((10, 4), -10.0, dtype=np.float32)
+    seq = [0, 1, 1, 0, 2, 0, 2, 2, 0, 0]  # "a", "b", "b" com blank entre os b
+    lp[np.arange(10), seq] = -0.1
+    path = ctc_viterbi(lp, [1, 2, 2], blank=0)
+    assert path.tolist() == [-1, 0, 0, -1, 1, -1, 2, 2, -1, -1]
+    assert ctc_viterbi(lp[:2], [1, 2, 2], blank=0) is None  # curto demais
+
+
+def test_align_line_finds_words_even_if_lrc_time_is_off():
+    # Voz canta "doente de amor" a partir de 31,0 s; LRC diz 14,25 s; offset −15,75 s
+    # (esperado 30,0 s): o alinhamento acha o tempo real dentro da janela.
+    script = [(31_000, "doente"), (31_500, "de"), (31_700, "amor")]
+    audio = render(script, 40_000)
+    words = align_line(audio, LineSpec("Doente de amor", 14_250, 16_200), -15_750, FakeAligner())
+    assert [w.text for w in words] == ["Doente", "de", "amor"]
+    # Escala do áudio = LRC − offset.
+    real = [(w.start_ms + 15_750, w.end_ms + 15_750) for w in words]
+    assert real == [(31_000, 31_360), (31_500, 31_620), (31_700, 31_940)]
+
+
+def test_service_runs_in_background_and_caches(tmp_path):
+    cache = TrackCache(tmp_path)
+    audio = render([(1_000, "oi"), (1_300, "tchau"), (3_000, "ola")], 6_000)
+    done = threading.Event()
+
+    class Recording(FakeAligner):
+        def log_probs(self, samples):
+            done.set()
+            return super().log_probs(samples)
+
+    svc = WordAlignmentService(cache, lambda vid: audio, aligner_factory=Recording)
+    svc.enabled = True
+    lines = [LineSpec("oi tchau", 1_000, 3_000), LineSpec("ola", 3_000, None)]
+    assert svc.start(VID, lines, 0) == "aligning"
+    for _ in range(200):
+        if (
+            svc.status(
+                VID, __import__("app.services.word_alignment", fromlist=["x"]).lyrics_key(lines, 0)
+            )
+            == "aligned"
+        ):
+            break
+        threading.Event().wait(0.01)
+    result = svc.cached(VID, lyrics_key(lines, 0))
+    assert result is not None
+    assert [w.text for w in result[0]] == ["oi", "tchau"]
+    assert result[0][1].start_ms == 1_300
+    assert result[1][0].start_ms == 3_000
+    assert svc.start(VID, lines, 0) == "aligned"  # não refaz
+
+
+async def test_lyrics_use_alignment_when_ready_and_estimate_meanwhile(tmp_path):
+    cache = TrackCache(tmp_path)
+    cache.ensure_dir(VID)
+    (cache.dir_for(VID) / "instrumental.wav").write_bytes(b"x")
+    cache.save(TrackMetadata(video_id=VID, title="A - B", source_url=canonical_url(VID)))
+
+    audio = render([(2_000, "oi"), (2_400, "tchau"), (5_200, "ola")], 8_000)
+
+    class Vocals:
+        def segments(self, vid):
+            return [(2_000, 2_800), (5_200, 5_400)]
+
+    gate = threading.Event()
+
+    class Slow(FakeAligner):
+        def __init__(self):
+            gate.wait(5)
+
+    align = WordAlignmentService(cache, lambda vid: audio, aligner_factory=Slow)
+    align.enabled = True
+    svc = LyricsService(cache, LrclibClient.__new__(LrclibClient), Vocals(), align)
+    lyrics = Lyrics(
+        video_id=VID,
+        source=LyricsSource.manual,
+        synced=True,
+        lines=[LyricLine(time_ms=1_500, text="oi tchau"), LyricLine(time_ms=5_000, text="ola")],
+    )
+
+    first = await svc.with_auto_offset(lyrics)
+    assert first.word_timing == "aligning"
+    assert first.lines[0].words  # estimativa enquanto isso
+
+    gate.set()
+    for _ in range(300):
+        again = await svc.with_auto_offset(lyrics)
+        if again.word_timing == "aligned":
+            break
+        threading.Event().wait(0.01)
+    assert again.word_timing == "aligned"
+    assert [w.start_ms for w in again.lines[0].words] == [2_000, 2_400]
+    assert again.lines[0].time_ms == 1_700  # acende 300 ms antes da primeira palavra

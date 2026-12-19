@@ -171,6 +171,21 @@ describe('LyricsView', () => {
     expect(sung()).toEqual(['Doente', 'de', 'amor'])
   })
 
+  it('enquanto alinha, consulta de novo até ficar pronto', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let calls = 0
+    setup(async () => {
+      calls += 1
+      return json({ ...synced, word_timing: calls < 2 ? 'aligning' : 'aligned' })
+    })
+    expect(await screen.findByTestId('word-timing')).toHaveTextContent('alinhando palavras')
+    await act(() => vi.advanceTimersByTimeAsync(5100))
+    expect(await screen.findByText('palavras alinhadas')).toBeInTheDocument()
+    await act(() => vi.advanceTimersByTimeAsync(11000))
+    expect(calls).toBe(2) // parou de consultar
+    vi.useRealTimers()
+  })
+
   it('"Buscar de novo" pede refresh ao backend', async () => {
     const paths: string[] = []
     setup(async (path) => {

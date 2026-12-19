@@ -161,7 +161,7 @@ class VocalActivityService:
     def __init__(self, cache: TrackCache) -> None:
         self.cache = cache
 
-    def _vocals(self, video_id: str) -> np.ndarray | None:
+    def vocals(self, video_id: str) -> np.ndarray | None:
         base = self.cache.dir_for(video_id)
         vocals = base / VOCALS
         if vocals.is_file():
@@ -182,7 +182,7 @@ class VocalActivityService:
         if isinstance(cached, dict) and cached.get("version") == ACTIVITY_VERSION:
             return [tuple(s) for s in cached["segments"]]  # type: ignore[misc]
         try:
-            vocals = self._vocals(video_id)
+            vocals = self.vocals(video_id)
         except Exception as exc:  # noqa: BLE001 - sincronia automática é opcional
             log.warning("%s: não foi possível analisar a voz: %s", video_id, exc)
             return None

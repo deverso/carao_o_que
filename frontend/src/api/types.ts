@@ -49,8 +49,8 @@ export interface Lyrics {
   /** Offset sugerido pela detecção de voz (positivo adianta a letra). */
   auto_offset_ms: number | null
   auto_offset_confidence: number | null
-  /** "voice" quando os tempos das palavras vieram da voz detectada. */
-  word_timing?: 'voice' | 'estimate' | null
+  /** Origem dos tempos por palavra; "aligning" = alinhamento preciso em andamento. */
+  word_timing?: 'aligned' | 'aligning' | 'voice' | 'estimate' | null
 }
 
 export interface ToolStatus {

@@ -14,7 +14,8 @@ from app.lrc import ParsedLyrics, parse_lyrics
 from app.models import LyricLine, Lyrics, LyricsSource, LyricWord, TrackMetadata
 from app.services.cache import LYRICS_FILE, MANUAL_LYRICS_FILE, TrackCache
 from app.services.vocal_activity import VocalActivityService, estimate_offset
-from app.services.word_timing import line_words
+from app.services.word_alignment import LineSpec, WordAlignmentService, lyrics_key
+from app.services.word_timing import TimedWord, line_words
 
 log = logging.getLogger(__name__)
 
@@ -113,10 +114,12 @@ class LyricsService:
         cache: TrackCache,
         client: LrclibClient,
         vocals: VocalActivityService | None = None,
+        alignment: WordAlignmentService | None = None,
     ) -> None:
         self.cache = cache
         self.client = client
         self.vocals = vocals
+        self.alignment = alignment
 
     def _enrich(self, lyrics: Lyrics) -> Lyrics:
         """Acrescenta offset automático e tempos por palavra (não gravados no lyrics.json)."""
@@ -142,27 +145,44 @@ class LyricsService:
                 update["auto_offset_ms"] = estimate.offset_ms
                 update["auto_offset_confidence"] = estimate.confidence
 
-        lines = []
-        for i, line in enumerate(lyrics.lines):
-            if line.time_ms is None:
-                lines.append(line)
-                continue
-            following = next(
-                (n.time_ms for n in lyrics.lines[i + 1 :] if n.time_ms is not None), None
-            )
-            words = line_words(line.text, line.time_ms, following, segments, offset)
-            lines.append(
-                line.model_copy(
-                    update={
-                        "words": [
-                            LyricWord(text=w.text, start_ms=w.start_ms, end_ms=w.end_ms)
-                            for w in words
-                        ]
-                    }
-                )
+        timed = [(i, line) for i, line in enumerate(lyrics.lines) if line.time_ms is not None]
+        specs = []
+        for pos, (_, line) in enumerate(timed):
+            following = timed[pos + 1][1].time_ms if pos + 1 < len(timed) else None
+            specs.append(LineSpec(line.text, line.time_ms, following))  # type: ignore[arg-type]
+
+        # Alinhamento preciso (se disponível e pronto); senão, estimativa leve.
+        aligned: list[list[TimedWord] | None] | None = None
+        word_timing = "voice" if segments else "estimate"
+        if self.alignment is not None and self.alignment.enabled and segments:
+            key = lyrics_key(specs, offset)
+            aligned = self.alignment.cached(lyrics.video_id, key)
+            if aligned is not None:
+                word_timing = "aligned"
+            elif self.alignment.start(lyrics.video_id, specs, offset) == "aligning":
+                word_timing = "aligning"
+
+        lines = list(lyrics.lines)
+        previous_time = -1
+        for pos, ((i, line), spec) in enumerate(zip(timed, specs, strict=True)):
+            words = aligned[pos] if aligned and pos < len(aligned) else None
+            time_ms = line.time_ms
+            if words:
+                # A linha acende um pouco antes da primeira palavra cantada.
+                time_ms = max(words[0].start_ms - 300, previous_time + 1, 0)
+            else:
+                words = line_words(spec.text, spec.start_ms, spec.next_start_ms, segments, offset)
+            previous_time = time_ms or 0
+            lines[i] = line.model_copy(
+                update={
+                    "time_ms": time_ms,
+                    "words": [
+                        LyricWord(text=w.text, start_ms=w.start_ms, end_ms=w.end_ms) for w in words
+                    ],
+                }
             )
         update["lines"] = lines
-        update["word_timing"] = "voice" if segments else "estimate"
+        update["word_timing"] = word_timing
         return lyrics.model_copy(update=update)
 
     async def with_auto_offset(self, lyrics: Lyrics) -> Lyrics:

@@ -65,7 +65,9 @@ class FakeSeparator:
 
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
-    return Settings(cache_dir=tmp_path / "cache", lrclib_base_url="https://lrclib.test")
+    return Settings(
+        cache_dir=tmp_path / "cache", lrclib_base_url="https://lrclib.test", word_alignment=False
+    )
 
 
 @pytest.fixture

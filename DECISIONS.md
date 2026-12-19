@@ -51,3 +51,17 @@ Registro de decisões relevantes. Mais recentes no fim.
     sugere nada. O valor é calculado a cada GET/PUT de letra (barato depois do primeiro cálculo)
     e não é gravado no `lyrics.json`. No player, o ajuste manual (− / +) soma por cima.
     `numpy` virou dependência base.
+
+## 2026-12-19 — Destaque palavra por palavra
+
+14. **Duas camadas de tempo por palavra.** A estimativa leve (`word_timing.py`) reparte as
+    palavras de cada linha por sílabas dentro dos trechos com voz; sempre disponível. O
+    alinhamento preciso (`word_alignment.py`) usa o modelo MMS de alinhamento forçado
+    (`MahmoudAshraf/mms-300m-1130-forced-aligner`, wav2vec2 multilíngue) via `transformers`.
+    O `torchaudio` (que tem o MMS_FA pronto) ficou de fora porque parou na 2.11 e não roda com
+    o torch 2.16; o Viterbi CTC foi implementado em numpy. Cada linha é alinhada numa janela
+    em volta do tempo esperado (−2,5 s / +2 s), em ordem, sem voltar antes da linha anterior,
+    o que também corrige derivas de letras de outra versão. Roda em segundo plano (uma música
+    por vez), guarda em `word_alignment.json` (chave = letra + offset) e, enquanto isso ou se
+    uma linha falhar, vale a estimativa leve. Extra opcional `[alignment]`;
+    `KARAOKE_WORD_ALIGNMENT=false` desliga.

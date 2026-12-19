@@ -9,6 +9,12 @@ type Load =
   { kind: 'loading' } | { kind: 'ok'; lyrics: Lyrics } | { kind: 'error'; message: string }
 
 const OFFSET_STEP_MS = 250
+export const ALIGN_POLL_MS = 5000
+
+const WORD_TIMING_LABEL: Record<string, string> = {
+  aligned: 'palavras alinhadas',
+  aligning: 'alinhando palavras…',
+}
 
 function formatOffset(ms: number): string {
   const s = (ms / 1000).toFixed(2).replace('.', ',')
@@ -70,6 +76,23 @@ export function LyricsView({ videoId, audioRef }: Props) {
     return () => controller.abort()
   }, [videoId, reloadKey])
 
+  // Enquanto o alinhamento palavra por palavra roda no backend, consulta de novo
+  // em silêncio (sem piscar a tela) até ele terminar.
+  const aligning = load.kind === 'ok' && load.lyrics.word_timing === 'aligning'
+  useEffect(() => {
+    if (!aligning) return
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      getLyrics(videoId, false, controller.signal)
+        .then((lyrics) => setLoad({ kind: 'ok', lyrics }))
+        .catch(() => setLoad((prev) => ({ ...prev })))
+    }, ALIGN_POLL_MS)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [aligning, load, videoId])
+
   const lyrics = load.kind === 'ok' ? load.lyrics : null
   const lines = lyrics?.lines ?? []
   const synced = lyrics?.synced ?? false
@@ -127,6 +150,17 @@ export function LyricsView({ videoId, audioRef }: Props) {
             {SOURCE_LABEL[current.source]} · {current.synced ? 'sincronizada' : 'sem tempos'}
           </span>
         )}
+        {current.synced &&
+          !editing &&
+          current.word_timing &&
+          WORD_TIMING_LABEL[current.word_timing] && (
+            <span
+              data-testid="word-timing"
+              className={`rounded px-1.5 py-0.5 ${current.word_timing === 'aligned' ? 'bg-pink-900/70 text-pink-200' : 'bg-neutral-800 text-neutral-300'}`}
+            >
+              {WORD_TIMING_LABEL[current.word_timing]}
+            </span>
+          )}
         {current.synced && !editing && current.auto_offset_ms !== null && (
           <span
             className="rounded bg-emerald-900/70 px-1.5 py-0.5 text-emerald-200"

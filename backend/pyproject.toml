@@ -20,6 +20,10 @@ separation = [
     # O demucs 4.1 importa numpy mas não o declara como dependência.
     "numpy>=1.26",
 ]
+# Alinhamento palavra por palavra (modelo MMS de ~1,2 GB baixado na primeira vez).
+alignment = [
+    "transformers>=4.45",
+]
 dev = [
     "pytest>=8",
     "pytest-asyncio>=0.24",

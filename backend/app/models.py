@@ -73,7 +73,8 @@ class Lyrics(BaseModel):
     # positivo adianta a letra). None quando não deu para estimar.
     auto_offset_ms: int | None = None
     auto_offset_confidence: float | None = None
-    # "voice" quando os tempos das palavras usaram a voz detectada; "estimate" sem ela.
+    # Origem dos tempos por palavra: "aligned" (modelo MMS), "aligning" (em andamento,
+    # por ora vale a estimativa), "voice" (estimativa pela voz) ou "estimate" (sem voz).
     word_timing: str | None = None
 
 

@@ -1,0 +1,282 @@
+"""Alinhamento forçado palavra por palavra (CTC) da letra sobre a faixa de voz.
+
+Usa o modelo multilíngue MMS de alinhamento (wav2vec2, 1130 línguas) via
+`transformers`, rodando na CPU ou GPU. Cada linha do LRC é alinhada numa janela
+de áudio em torno do tempo esperado, então diferenças de estrutura entre a
+letra e a gravação (estúdio x ao vivo) não contaminam a música inteira.
+
+O alinhamento é pesado (~1–2 min por música na CPU), por isso roda em segundo
+plano e o resultado fica em `word_alignment.json` no cache da faixa.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import json
+import logging
+import threading
+import unicodedata
+from dataclasses import dataclass
+from typing import Protocol
+
+import numpy as np
+
+from app.services.cache import TrackCache
+from app.services.vocal_activity import SAMPLE_RATE
+from app.services.word_timing import TimedWord
+
+log = logging.getLogger(__name__)
+
+MODEL_ID = "MahmoudAshraf/mms-300m-1130-forced-aligner"
+ALIGNMENT_FILE = "word_alignment.json"
+ALIGNMENT_VERSION = 1
+# Janela em volta do tempo esperado de cada linha (escala do áudio).
+WINDOW_BEFORE_MS = 2500
+WINDOW_AFTER_MS = 2000
+# Média do log-prob por caractere abaixo disso = alinhamento não confiável.
+MIN_MEAN_LOGPROB = -6.0
+
+
+class Aligner(Protocol):
+    vocab: dict[str, int]
+    blank: int
+    frame_ms: float
+
+    def log_probs(self, samples: np.ndarray) -> np.ndarray:
+        """Emissões CTC (T, C) em log-probabilidade para áudio mono 16 kHz."""
+        ...
+
+
+def alignment_available() -> bool:
+    return (
+        importlib.util.find_spec("transformers") is not None
+        and importlib.util.find_spec("torch") is not None
+    )
+
+
+class MmsAligner:
+    """Carrega o modelo uma vez (download de ~1,2 GB na primeira vez)."""
+
+    frame_ms = 20.0
+
+    def __init__(self, model_id: str = MODEL_ID) -> None:
+        import torch
+        from transformers import AutoModelForCTC, AutoTokenizer
+
+        log.info("carregando modelo de alinhamento %s (baixa ~1,2 GB na primeira vez)", model_id)
+        self._torch = torch
+        self.device = "cuda" if torch.cuda.is_available() else "cpu"
+        self.model = AutoModelForCTC.from_pretrained(model_id).to(self.device).eval()
+        tokenizer = AutoTokenizer.from_pretrained(model_id, word_delimiter_token=None)
+        self.vocab = {k.lower(): v for k, v in tokenizer.get_vocab().items()}
+        self.blank = self.vocab.get("<blank>", tokenizer.pad_token_id or 0)
+        ratio = getattr(self.model.config, "inputs_to_logits_ratio", 320)
+        self.frame_ms = ratio * 1000 / SAMPLE_RATE
+        log.info("modelo de alinhamento pronto em %s", self.device)
+
+    def log_probs(self, samples: np.ndarray) -> np.ndarray:
+        torch = self._torch
+        x = torch.from_numpy(np.ascontiguousarray(samples, dtype=np.float32))
+        x = (x - x.mean()) / torch.sqrt(x.var() + 1e-7)
+        with torch.inference_mode():
+            logits = self.model(x.unsqueeze(0).to(self.device)).logits[0]
+            return torch.log_softmax(logits.float(), dim=-1).cpu().numpy()
+
+
+def tokenize_word(word: str, vocab: dict[str, int]) -> list[int]:
+    """Minúsculas, sem acentos, só caracteres que o modelo conhece."""
+    plain = unicodedata.normalize("NFKD", word.lower())
+    return [vocab[c] for c in plain if c in vocab and not unicodedata.combining(c)]
+
+
+def ctc_viterbi(log_probs: np.ndarray, targets: list[int], blank: int) -> np.ndarray | None:
+    """Caminho CTC mais provável forçado aos `targets`.
+
+    Devolve, para cada frame, o índice do token alvo emitido (ou −1 para blank),
+    ou None se o áudio for curto demais para a sequência.
+    """
+    frames = log_probs.shape[0]
+    n = len(targets)
+    if n == 0:
+        return None
+    states = 2 * n + 1
+    ext = np.full(states, blank, dtype=np.int64)
+    ext[1::2] = targets
+    # Pode pular o blank entre dois tokens diferentes.
+    skip = np.zeros(states, dtype=bool)
+    skip[3::2] = ext[3::2] != ext[1:-2:2]
+    repeats = int(np.sum(ext[3::2] == ext[1:-2:2]))
+    if frames < n + repeats:
+        return None
+
+    neg = -np.inf
+    alpha = np.full(states, neg)
+    alpha[0] = log_probs[0, blank]
+    alpha[1] = log_probs[0, ext[1]]
+    back = np.zeros((frames, states), dtype=np.int8)  # 0: fica, 1: veio de s−1, 2: de s−2
+    for t in range(1, frames):
+        stay = alpha
+        prev1 = np.concatenate(([neg], alpha[:-1]))
+        prev2 = np.concatenate(([neg, neg], alpha[:-2]))
+        prev2 = np.where(skip, prev2, neg)
+        stacked = np.stack([stay, prev1, prev2])
+        choice = np.argmax(stacked, axis=0)
+        alpha = stacked[choice, np.arange(states)] + log_probs[t, ext]
+        back[t] = choice
+
+    last = states - 1 if alpha[-1] >= alpha[-2] else states - 2
+    if not np.isfinite(alpha[last]):
+        return None
+    path = np.empty(frames, dtype=np.int64)
+    s = last
+    for t in range(frames - 1, -1, -1):
+        path[t] = s
+        s -= back[t, s]
+    return np.where(path % 2 == 1, (path - 1) // 2, -1)
+
+
+@dataclass
+class LineSpec:
+    text: str
+    start_ms: int  # escala do LRC
+    next_start_ms: int | None
+
+
+def align_line(
+    samples: np.ndarray, line: LineSpec, offset_ms: int, aligner: Aligner, floor_ms: int = 0
+) -> list[TimedWord] | None:
+    """Alinha uma linha numa janela do áudio. Tempos devolvidos na escala do LRC."""
+    words = line.text.split()
+    tokens = [tokenize_word(w, aligner.vocab) for w in words]
+    targets = [tok for word in tokens for tok in word]
+    if not targets:
+        return None
+
+    end_lrc = line.next_start_ms if line.next_start_ms is not None else line.start_ms + 6000
+    win_start = max(floor_ms, line.start_ms - offset_ms - WINDOW_BEFORE_MS, 0)
+    win_end = min(end_lrc - offset_ms + WINDOW_AFTER_MS, len(samples) * 1000 // SAMPLE_RATE)
+    if win_end - win_start < 300:
+        return None
+    chunk = samples[win_start * SAMPLE_RATE // 1000 : win_end * SAMPLE_RATE // 1000]
+    lp = aligner.log_probs(chunk)
+    path = ctc_viterbi(lp, targets, aligner.blank)
+    if path is None:
+        return None
+
+    frame_tokens = np.nonzero(path >= 0)[0]
+    score = float(np.mean(lp[frame_tokens, np.array(targets)[path[frame_tokens]]]))
+    if score < MIN_MEAN_LOGPROB:
+        log.info("linha %r: alinhamento fraco (%.2f), usando estimativa", line.text, score)
+        return None
+
+    result: list[TimedWord] = []
+    cursor = 0
+    for word, word_tokens in zip(words, tokens, strict=True):
+        if not word_tokens:
+            # Palavra só com símbolos: cola na anterior.
+            at = result[-1].end_ms if result else win_start + offset_ms
+            result.append(TimedWord(word, at, at))
+            continue
+        indices = range(cursor, cursor + len(word_tokens))
+        cursor += len(word_tokens)
+        frames = np.nonzero(np.isin(path, list(indices)))[0]
+        start = win_start + frames[0] * aligner.frame_ms
+        end = win_start + (frames[-1] + 1) * aligner.frame_ms
+        result.append(TimedWord(word, round(start + offset_ms), round(end + offset_ms)))
+    return result
+
+
+def lyrics_key(lines: list[LineSpec], offset_ms: int) -> str:
+    raw = json.dumps([[ln.text, ln.start_ms] for ln in lines] + [offset_ms])
+    return hashlib.sha1(raw.encode()).hexdigest()[:16]
+
+
+class WordAlignmentService:
+    """Roda o alinhamento em segundo plano (uma música por vez) e guarda no cache."""
+
+    def __init__(self, cache: TrackCache, vocals_loader, aligner_factory=MmsAligner) -> None:
+        self.cache = cache
+        self.vocals_loader = vocals_loader
+        self.aligner_factory = aligner_factory
+        self._aligner: Aligner | None = None
+        self._lock = threading.Lock()
+        self._running: set[str] = set()
+        self._failed: dict[str, str] = {}
+        self.enabled = alignment_available()
+
+    def cached(self, video_id: str, key: str) -> list[list[TimedWord] | None] | None:
+        data = self.cache.read_json(video_id, ALIGNMENT_FILE)
+        if not isinstance(data, dict) or data.get("version") != ALIGNMENT_VERSION:
+            return None
+        if data.get("key") != key:
+            return None
+        return [
+            [TimedWord(w["text"], w["start_ms"], w["end_ms"]) for w in line] if line else None
+            for line in data["lines"]
+        ]
+
+    def status(self, video_id: str, key: str) -> str | None:
+        """'aligned', 'aligning', 'failed' ou None (indisponível)."""
+        if self.cached(video_id, key) is not None:
+            return "aligned"
+        if f"{video_id}:{key}" in self._running:
+            return "aligning"
+        if f"{video_id}:{key}" in self._failed:
+            return "failed"
+        return None
+
+    def start(self, video_id: str, lines: list[LineSpec], offset_ms: int) -> str | None:
+        if not self.enabled:
+            return None
+        key = lyrics_key(lines, offset_ms)
+        current = self.status(video_id, key)
+        if current is not None:
+            return current
+        job = f"{video_id}:{key}"
+        self._running.add(job)
+        thread = threading.Thread(
+            target=self._run, args=(video_id, key, lines, offset_ms), daemon=True
+        )
+        thread.start()
+        return "aligning"
+
+    def _run(self, video_id: str, key: str, lines: list[LineSpec], offset_ms: int) -> None:
+        job = f"{video_id}:{key}"
+        try:
+            with self._lock:
+                if self._aligner is None:
+                    self._aligner = self.aligner_factory()
+                samples = self.vocals_loader(video_id)
+                if samples is None:
+                    raise RuntimeError("faixa de voz indisponível")
+                aligned = self.align(samples, lines, offset_ms, self._aligner)
+            self.cache.write_json(
+                video_id,
+                ALIGNMENT_FILE,
+                {
+                    "version": ALIGNMENT_VERSION,
+                    "key": key,
+                    "lines": [[w.__dict__ for w in line] if line else None for line in aligned],
+                },
+            )
+            ok = sum(1 for line in aligned if line)
+            log.info("%s: %d/%d linhas alinhadas palavra por palavra", video_id, ok, len(lines))
+        except Exception as exc:  # noqa: BLE001 - cai para a estimativa leve
+            log.exception("%s: alinhamento falhou", video_id)
+            self._failed[job] = str(exc)
+        finally:
+            self._running.discard(job)
+
+    @staticmethod
+    def align(
+        samples: np.ndarray, lines: list[LineSpec], offset_ms: int, aligner: Aligner
+    ) -> list[list[TimedWord] | None]:
+        result: list[list[TimedWord] | None] = []
+        floor = 0  # escala do áudio: a próxima linha não começa antes do fim da anterior
+        for line in lines:
+            words = align_line(samples, line, offset_ms, aligner, floor_ms=floor)
+            result.append(words)
+            if words:
+                floor = max(floor, words[-1].end_ms - offset_ms - 200)
+        return result
