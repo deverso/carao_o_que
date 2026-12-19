@@ -6,7 +6,9 @@ import { useKeepAwake } from '../hooks/useKeepAwake'
 import { usePlaybackReporter } from '../lyrics/usePlaybackReporter'
 import { useMic } from '../mic/useMic'
 import type { QueueItem } from '../queue/queue'
+import { pickPhrase } from '../scoring/phrases'
 import { CornerQr } from './ConnectPhone'
+import { EndScreen } from './EndScreen'
 import { LyricsView } from './LyricsView'
 import { MicControls } from './MicControls'
 
@@ -17,12 +19,16 @@ function KaraokeVideo({
   fullscreen,
   controls,
   gainDb,
+  onEnded,
+  onPlay,
 }: {
   videoId: string
   src: string
   fullscreen: boolean
   controls: boolean
   gainDb: number
+  onEnded: () => void
+  onPlay: () => void
 }) {
   const videoRef = useRef<HTMLVideoElement>(null)
   usePlaybackReporter(videoRef, videoId, 0)
@@ -34,6 +40,8 @@ function KaraokeVideo({
       controls={controls}
       autoPlay
       src={src}
+      onEnded={onEnded}
+      onPlay={onPlay}
       className={`w-full bg-black object-contain ${fullscreen ? 'h-full' : 'max-h-[60vh]'}`}
     />
   )
@@ -55,6 +63,8 @@ export function Preview({
   const active = useActivity(fullscreen)
   // Com o player aberto, o PC não entra em descanso de tela.
   useKeepAwake(true)
+  // Tela final do vídeo de karaokê (só vale para a música em que apareceu).
+  const [ending, setEnding] = useState<{ videoId: string; message: string } | null>(null)
   const levels = useLevels(item.videoId)
   const { loudness, trims } = levels
   const mic = useMic({ targetDb: loudness?.voice_target_lufs ?? null, trimDb: trims.micDb })
@@ -89,6 +99,13 @@ export function Preview({
     >
       {/* Em tela cheia, o QR Code fica sempre no canto para quem quiser escolher música. */}
       {fullscreen && <CornerQr className="absolute top-[2vh] right-[2vh] z-20" />}
+      {ending?.videoId === item.videoId && (
+        <EndScreen
+          participantId={item.participantId}
+          message={ending.message}
+          onClose={() => setEnding(null)}
+        />
+      )}
       {track.cover_url && !videoUrl && (
         <img src={track.cover_url} alt="" className="absolute inset-0 h-full w-full object-cover" />
       )}
@@ -138,6 +155,13 @@ export function Preview({
               fullscreen={fullscreen}
               controls={showControls}
               gainDb={playerGainDb}
+              onEnded={() =>
+                setEnding((prev) => ({
+                  videoId: item.videoId,
+                  message: pickPhrase(prev?.message ?? null),
+                }))
+              }
+              onPlay={() => setEnding(null)}
             />
           </div>
         ) : (

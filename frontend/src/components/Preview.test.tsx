@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NO_SCORE_PHRASES } from '../scoring/phrases'
 import { IDLE_AFTER_MS } from '../hooks/useActivity'
 import type { QueueItem } from '../queue/queue'
 import { json, stubFetch } from '../test/api'
@@ -118,6 +119,31 @@ describe('Preview — vídeo de karaokê', () => {
     await act(() => vi.advanceTimersByTimeAsync(10))
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/lyrics'))).toBe(false)
     expect(fetchMock.mock.calls.some(([url]) => url === '/api/playback')).toBe(true)
+  })
+
+  it('no fim do vídeo mostra quem cantou e uma frase sem nota', async () => {
+    stubFetch((url) =>
+      url === '/api/participants/p1'
+        ? json({ id: 'p1', name: 'Danilo', created_at: 0, updated_at: 0, photo_url: '/foto.jpg' })
+        : json({}),
+    )
+    const video: QueueItem = {
+      ...item,
+      participantId: 'p1',
+      track: { ...item.track!, audio_url: null, video_url: `/api/tracks/${ID}/video` },
+    }
+    const { container } = render(<Preview item={video} />)
+    expect(screen.queryByRole('dialog', { name: 'Fim da música' })).toBeNull()
+
+    fireEvent.ended(container.querySelector('video')!)
+    const dialog = screen.getByRole('dialog', { name: 'Fim da música' })
+    expect(NO_SCORE_PHRASES.some((p) => dialog.textContent?.includes(p))).toBe(true)
+    await act(() => vi.advanceTimersByTimeAsync(10))
+    expect(screen.getByText('Danilo')).toBeInTheDocument()
+    expect(screen.getByAltText('Foto de Danilo')).toHaveAttribute('src', '/foto.jpg')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar' }))
+    expect(screen.queryByRole('dialog', { name: 'Fim da música' })).toBeNull()
   })
 })
 

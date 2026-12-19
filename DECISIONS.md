@@ -169,3 +169,9 @@ Registro de decisões relevantes. Mais recentes no fim.
     em `data/participants/{id}/` (`profile.json` + `photo.*`), fora do cache de faixas e do Git.
     Ids aleatórios de 12 hex. A música posta na fila pelo celular guarda o `participant_id`
     (ignorado se o perfil não existe), pronto para mostrar quem canta e pontuar depois.
+
+## 2026-12-19 — Fim dos vídeos de karaokê
+
+27. **Vídeo de karaokê termina sem nota.** Sem a voz original separada, não há com o que
+    comparar. No fim do vídeo aparece uma tela com a foto e o nome de quem pediu a música
+    (perfil do celular) e uma frase sorteada (`scoring/phrases.ts`), sem repetir a anterior.

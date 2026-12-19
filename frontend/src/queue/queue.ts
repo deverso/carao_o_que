@@ -4,10 +4,17 @@ export interface QueueItem {
   videoId: string
   url: string
   track: TrackStatus | null
+  /** Quem pediu pelo celular (perfil com nome e foto). */
+  participantId?: string
 }
 
 export function fromEntry(entry: QueueEntry): QueueItem {
-  return { videoId: entry.video_id, url: entry.url, track: entry.track }
+  return {
+    videoId: entry.video_id,
+    url: entry.url,
+    track: entry.track,
+    participantId: entry.participant_id ?? undefined,
+  }
 }
 
 /** Reordena localmente, para a seta responder na hora enquanto o backend confirma. */
