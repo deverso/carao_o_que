@@ -124,6 +124,7 @@ export function LyricsView({
     <div className={`flex flex-col gap-3 ${fullscreen ? 'h-full' : ''}`}>
       <div
         data-testid="lyrics-toolbar"
+        data-reveal
         aria-hidden={!toolbarVisible || undefined}
         className={`flex flex-wrap items-center gap-2 text-xs text-neutral-300 transition-opacity duration-300 ${
           fullscreen ? 'absolute inset-x-0 top-28 z-20 bg-black/60 px-6 py-2 text-sm' : ''

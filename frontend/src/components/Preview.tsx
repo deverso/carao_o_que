@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { usePlayerGain } from '../audio/usePlayerGain'
 import { useLevels } from '../audio/useLevels'
 import { useActivity } from '../hooks/useActivity'
+import { useTopReveal } from '../hooks/useTopReveal'
 import { useKeepAwake } from '../hooks/useKeepAwake'
 import { usePlaybackReporter } from '../lyrics/usePlaybackReporter'
 import { useMic } from '../mic/useMic'
@@ -62,8 +63,8 @@ export function Preview({
   const sectionRef = useRef<HTMLElement>(null)
   const audioRef = useRef<HTMLAudioElement>(null)
   const [fullscreen, setFullscreen] = useState(false)
-  // Mouse em cima da barra: não esconde enquanto a pessoa mexe nos controles.
-  const [hovering, setHovering] = useState(false)
+  // Em tela cheia, a barra só aparece com o mouse no topo; o cursor some parado.
+  const showControls = useTopReveal(fullscreen, sectionRef)
   const active = useActivity(fullscreen)
   // Com o player aberto, o PC não entra em descanso de tela.
   useKeepAwake(true)
@@ -77,7 +78,6 @@ export function Preview({
   // Volume do player: nível automático da música + ajuste fino dela.
   const playerGainDb =
     (mic.settings.autoLevel && loudness ? loudness.gain_db : 0) + trims.instrumentalDb
-  const showControls = !fullscreen || active || hovering
 
   useEffect(() => {
     const sync = () => setFullscreen(document.fullscreenElement === sectionRef.current)
@@ -119,7 +119,7 @@ export function Preview({
       aria-label="Player"
       className={`relative overflow-hidden border-neutral-800 bg-black ${
         fullscreen ? 'h-screen w-screen' : 'rounded-lg border'
-      } ${showControls ? '' : 'cursor-none'}`}
+      } ${showControls || active ? '' : 'cursor-none'}`}
     >
       {/* Em tela cheia, o QR Code fica sempre no canto para quem quiser escolher música. */}
       {fullscreen && <CornerQr className="absolute top-[2vh] right-[2vh] z-20" />}
@@ -145,8 +145,7 @@ export function Preview({
         <div
           data-testid="player-bar"
           aria-hidden={!showControls || undefined}
-          onMouseEnter={() => setHovering(true)}
-          onMouseLeave={() => setHovering(false)}
+          data-reveal
           className={`flex flex-col gap-2 transition-opacity duration-300 ${
             fullscreen
               ? 'absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-black/90 to-black/50 px-6 pt-4 pb-2'

@@ -68,21 +68,27 @@ afterEach(() => {
 })
 
 describe('Preview — tela cheia', () => {
-  it('abre em tela cheia e esconde os controles com o mouse parado', async () => {
+  it('em tela cheia, os controles só aparecem com o mouse no topo', async () => {
     render(<Preview item={item} />)
     await screen.findByText('Primeira')
 
     fireEvent.click(screen.getByRole('button', { name: 'Tela cheia' }))
-    expect(screen.getByRole('button', { name: 'Sair da tela cheia' })).toBeInTheDocument()
-    expect(bar()).not.toHaveAttribute('aria-hidden')
-
-    await act(() => vi.advanceTimersByTimeAsync(IDLE_AFTER_MS + 100))
     expect(bar()).toHaveAttribute('aria-hidden', 'true')
     expect(toolbar()).toHaveAttribute('aria-hidden', 'true')
 
-    fireEvent.mouseMove(document)
+    // Mexer no meio da tela não mostra nada.
+    fireEvent.mouseMove(document, { clientY: 500 })
+    expect(bar()).toHaveAttribute('aria-hidden', 'true')
+
+    // No topo, aparece; descendo para fora dos controles, some.
+    fireEvent.mouseMove(document, { clientY: 10 })
     expect(bar()).not.toHaveAttribute('aria-hidden')
     expect(toolbar()).not.toHaveAttribute('aria-hidden')
+    expect(screen.getByRole('button', { name: 'Sair da tela cheia' })).toBeInTheDocument()
+    fireEvent.mouseMove(document, { clientY: 600 })
+    expect(bar()).toHaveAttribute('aria-hidden', 'true')
+
+    fireEvent.mouseMove(document, { clientY: 10 })
 
     fireEvent.click(screen.getByRole('button', { name: 'Sair da tela cheia' }))
     await act(() => vi.advanceTimersByTimeAsync(IDLE_AFTER_MS + 100))
