@@ -72,6 +72,8 @@ def empty_lyrics(video_id: str) -> Lyrics:
 
 # Até quantos segundos de diferença para o vídeo uma letra conta como "Melhor escolha".
 BEST_DELTA_S = 5.0
+# Quantas letras mostrar na escolha (as melhores; a que está em uso sempre aparece).
+MAX_OPTIONS = 5
 
 
 class LrclibClient:
@@ -365,8 +367,12 @@ class LyricsService:
                     selected=rid is not None and rid == selected_id,
                 )
             )
+        shown = options[:MAX_OPTIONS]
+        in_use = next((o for o in options[MAX_OPTIONS:] if o.selected), None)
+        if in_use is not None:
+            shown[-1] = in_use
         return LyricsOptions(
-            video_id=video_id, video_duration_s=meta.duration_s, query=query, options=options
+            video_id=video_id, video_duration_s=meta.duration_s, query=query, options=shown
         )
 
     async def use_lrclib_record(self, video_id: str, lrclib_id: int) -> Lyrics | None:

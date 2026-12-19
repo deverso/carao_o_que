@@ -97,3 +97,16 @@ def test_choose_other_version(tmp_path):
         opts = client.get(f"/api/tracks/{VIDEO_ID}/lyrics/options").json()["options"]
         assert [o["lrclib_id"] for o in opts if o["selected"]] == [4]
         assert client.put(f"/api/tracks/{VIDEO_ID}/lyrics/lrclib/99").status_code == 404
+
+
+def test_options_limited_to_best_keeping_the_one_in_use(tmp_path, monkeypatch):
+    monkeypatch.setattr("app.services.lyrics.MAX_OPTIONS", 2)
+    with make_client(tmp_path) as client:
+        client.post("/api/tracks/process", json={"url": URL})
+        url = f"/api/tracks/{VIDEO_ID}/lyrics/options"
+        assert [o["lrclib_id"] for o in client.get(url).json()["options"]] == [2, 4]
+
+        client.put(f"/api/tracks/{VIDEO_ID}/lyrics/lrclib/3")  # a pior, fora do limite
+        opts = client.get(url).json()["options"]
+        assert [o["lrclib_id"] for o in opts] == [2, 3]
+        assert opts[1]["selected"] is True

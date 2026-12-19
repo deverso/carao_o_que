@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { searchTracks } from '../api/client'
 import type { SearchResult, TrackStatus } from '../api/types'
+import { LyricsPicker } from '../components/LyricsPicker'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { formatDuration } from '../lib/format'
 import { useQueue } from '../queue/useQueue'
@@ -61,6 +62,8 @@ export default function RemotePage({ debounceMs = 350, pollMs = 1500 }: Props) {
   const [failed, setFailed] = useState<FailedAdd[]>([])
   // Títulos vistos na busca, para mostrar algo enquanto o backend lê os metadados.
   const [titles, setTitles] = useState<Record<string, string>>({})
+  // Música com a lista de letras aberta (abre sozinha ao adicionar, fecha ao escolher).
+  const [lyricsOpenId, setLyricsOpenId] = useState<string | null>(null)
 
   // Busca enquanto digita. `outcome` só é gravado quando a resposta chega; "buscando" é derivado
   // (consulta atual ainda sem resposta), e uma resposta velha nunca sobrescreve uma mais nova.
@@ -97,6 +100,7 @@ export default function RemotePage({ debounceMs = 350, pollMs = 1500 }: Props) {
     setSending((set) => new Set(set).add(id))
     queue
       .add(watchUrl(id))
+      .then(() => setLyricsOpenId(id))
       .catch((error: unknown) => {
         const message = error instanceof Error ? error.message : String(error)
         setFailed((list) => [...list, { result, message }])
@@ -268,7 +272,7 @@ export default function RemotePage({ debounceMs = 350, pollMs = 1500 }: Props) {
                       />
                     </div>
                   )}
-                  {failedPrep && (
+                  {failedPrep ? (
                     <button
                       type="button"
                       onClick={() => void queue.retry(item.videoId).catch(console.error)}
@@ -276,6 +280,26 @@ export default function RemotePage({ debounceMs = 350, pollMs = 1500 }: Props) {
                     >
                       Tentar de novo
                     </button>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-expanded={lyricsOpenId === item.videoId}
+                      onClick={() =>
+                        setLyricsOpenId((open) => (open === item.videoId ? null : item.videoId))
+                      }
+                      className="mt-2 rounded-full border border-neutral-600 px-3 py-1 text-xs"
+                    >
+                      {lyricsOpenId === item.videoId ? 'Fechar letras' : 'Escolher letra'}
+                    </button>
+                  )}
+                  {lyricsOpenId === item.videoId && !failedPrep && (
+                    <div className="mt-2">
+                      <LyricsPicker
+                        videoId={item.videoId}
+                        ready={Boolean(track?.metadata)}
+                        onChosen={() => setLyricsOpenId(null)}
+                      />
+                    </div>
                   )}
                 </li>
               )

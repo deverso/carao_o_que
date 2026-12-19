@@ -42,7 +42,10 @@ export default function App() {
           onRetry={(id) => void queue.retry(id).catch(console.error)}
           lyricsOpenId={lyricsOpenId}
           onToggleLyrics={(id) => setLyricsOpenId((open) => (open === id ? null : id))}
-          onLyricsChosen={() => setLyricsRevision((r) => r + 1)}
+          onLyricsChosen={() => {
+            setLyricsRevision((r) => r + 1)
+            setLyricsOpenId(null) // escolheu: fecha a lista
+          }}
         />
       </section>
       <ConnectPhone />

@@ -242,3 +242,58 @@ describe('RemotePage — adicionar música', () => {
     )
   })
 })
+
+describe('RemotePage — letra', () => {
+  it('deixa escolher a letra pelo celular e fecha a lista depois', async () => {
+    const id = 'ccccccccccc'
+    const queue = new FakeQueue()
+    queue.items = [{ video_id: id, url: 'u', added_at: 0, track: null }]
+    queue.track = (videoId) =>
+      track(videoId, {
+        status: 'ready',
+        metadata: {
+          video_id: videoId,
+          title: 'Música do PC',
+          artist: 'Artista',
+          track: null,
+          channel: null,
+          duration_s: 200,
+          source_url: '',
+        },
+      })
+    const option = {
+      lrclib_id: 7,
+      track_name: 'Música do PC',
+      artist_name: 'Artista',
+      album_name: null,
+      duration_s: 201,
+      synced: true,
+      preview: 'Primeira linha',
+      delta_s: 1,
+      best: true,
+      selected: false,
+    }
+    const fetchMock = stubBackend((url, init) => {
+      if (url === `/api/tracks/${id}/lyrics/options`) {
+        return json({ video_id: id, video_duration_s: 200, query: 'q', options: [option] })
+      }
+      if (url === `/api/tracks/${id}/lyrics/lrclib/7` && init?.method === 'PUT') return json({})
+      return json(found('', []))
+    }, queue)
+    renderPage()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Escolher letra' }))
+    expect(await screen.findByText('Melhor escolha')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Usar esta' }))
+
+    await waitFor(() => expect(screen.queryByText('Melhor escolha')).toBeNull())
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/tracks/${id}/lyrics/lrclib/7`,
+      expect.objectContaining({ method: 'PUT' }),
+    )
+    expect(screen.getByRole('button', { name: 'Escolher letra' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
+  })
+})
