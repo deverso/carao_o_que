@@ -187,3 +187,17 @@ Registro de decisões relevantes. Mais recentes no fim.
     dá "Perfeito!", "Bom" ou "Quase" no topo. No fim, a nota de 0 a 100 e o pódio da noite
     (`scores.json`, melhor nota de cada participante). Sem microfone ligado em pelo menos 20%
     da voz, não há nota. A voz original passando pelo próprio detector tira 100.
+
+## 2026-12-19 — Afinação suave (experimental, branch separada)
+
+29. **Correção de pitch parcial num AudioWorklet.** Fica entre o compressor e o nível automático;
+    a pontuação continua ouvindo a voz antes da correção. Detecção por YIN (janela de ~43 ms
+    reduzida para ~24 kHz, a cada 10 ms). O alvo é a nota da melodia de referência (voz original
+    do Demucs) na oitava de quem canta; sem referência (vídeo de karaokê, pausa) ou se a pessoa
+    estiver a mais de 2 semitons dela, vale o semitom mais próximo. Corrige só 40% da distância
+    (ajustável de 10% a 80%), sobre a altura média (média de 60 ms, preserva o vibrato) e chegando
+    aos poucos (120 ms). O deslocamento usa duas cabeças de leitura numa linha de atraso de ~21 ms
+    com crossfade seno²: latência média de ~11 ms e ~2,5% de um núcleo. Com correção abaixo de
+    3 cents, sai a voz sem processar (mesmo atraso), para não colorir o som. Precisa de contexto
+    seguro (o PC abre pelo localhost); se o AudioWorklet não carregar, a voz segue sem afinação.
+

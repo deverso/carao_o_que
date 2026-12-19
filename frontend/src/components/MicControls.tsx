@@ -1,7 +1,7 @@
 import { formatDb, TRIM_LIMIT_DB } from '../audio/trims'
 import type { Levels } from '../audio/useLevels'
 import type { MicControl } from '../mic/useMic'
-import { PRESETS, type PresetId } from '../mic/settings'
+import { PRESETS, TUNE_STRENGTH_MAX, TUNE_STRENGTH_MIN, type PresetId } from '../mic/settings'
 
 /** Ajuste fino em dB sobre o automático; duplo clique volta para 0. */
 function TrimSlider({
@@ -136,6 +136,35 @@ export function MicControls({ mic, levels }: { mic: MicControl; levels: Levels }
           />
           Volume da voz automático
         </label>
+        <label
+          className="flex items-center gap-2 text-sm text-neutral-300"
+          title="Puxa a voz de leve para a nota da música, sem som de robô"
+        >
+          <input
+            type="checkbox"
+            checked={settings.tune}
+            onChange={(e) => update({ tune: e.target.checked })}
+            className="accent-pink-400"
+          />
+          Afinação suave
+        </label>
+        {settings.tune && (
+          <label className="flex items-center gap-2 text-sm text-neutral-300">
+            Intensidade
+            <input
+              type="range"
+              min={TUNE_STRENGTH_MIN * 100}
+              max={TUNE_STRENGTH_MAX * 100}
+              step={5}
+              value={Math.round(settings.tuneStrength * 100)}
+              onChange={(e) => update({ tuneStrength: Number(e.target.value) / 100 })}
+              className="w-24 accent-pink-400"
+            />
+            <span className="w-10 text-right tabular-nums">
+              {Math.round(settings.tuneStrength * 100)}%
+            </span>
+          </label>
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <label
@@ -163,6 +192,12 @@ export function MicControls({ mic, levels }: { mic: MicControl; levels: Levels }
       </div>
       <p className="text-xs text-neutral-500">{levelNote(levels, settings.autoLevel)}</p>
       {status && <p className="text-xs text-neutral-400">{status}</p>}
+      {settings.enabled && settings.tune && mic.tuneFailed && (
+        <p className="text-xs text-amber-300">
+          A afinação suave não funciona neste navegador (precisa de AudioWorklet e de abrir pelo
+          localhost).
+        </p>
+      )}
       {error && (
         <p role="alert" className="text-xs text-red-300">
           {error}

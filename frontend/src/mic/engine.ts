@@ -1,6 +1,7 @@
 import { dbToGain, getAudioBus, type AudioBus } from '../audio/graph'
 import { detectNote } from '../scoring/pitch'
 import { presetById, type PresetId } from './settings'
+import type { SoftTuneNode } from './tune/node'
 
 /**
  * Pedido ao navegador com a menor latência possível: sem cancelamento de eco, sem
@@ -50,11 +51,12 @@ export function autoGainDb(levelDb: number, targetDb: number): number {
 /**
  * Caminho da voz até as caixas:
  *
- *   mic → [corte de graves + compressor] → automático → ajuste ─┬──────────────→ saída
- *                                       ↘ medidor                ├→ reverb → nível ┘
- *                                                                └→ eco ⟲ → nível ─┘
+ *   mic → [corte de graves + compressor] → [afinação suave] → automático → ajuste ─┬──────────→ saída
+ *                                       ↘ medidor (voz original: pontuação)          ├→ reverb ┘
+ *                                                                                    └→ eco ⟲ ─┘
  *
- * O compressor pode ser contornado; reverb e eco ficam em 0 no preset "Desligado".
+ * O compressor e a afinação podem ser contornados; reverb e eco ficam em 0 no preset
+ * "Desligado". A pontuação ouve a voz antes da afinação.
  * O automático mira o alvo de loudness da música (voz original sobre o instrumental).
  */
 export class MicEngine {
@@ -78,6 +80,12 @@ export class MicEngine {
   private readonly echoLevel: GainNode
   private compressorOn = true
   private reverbDecay = 0
+  private tune: SoftTuneNode | null = null
+  private tuneLoading: Promise<void> | null = null
+  private tuneOn = false
+  private tuneStrength = 0.4
+  /** A afinação não pôde ser carregada (navegador sem AudioWorklet, página sem https). */
+  tuneFailed = false
 
   constructor(bus: AudioBus = getAudioBus()) {
     this.ctx = bus.ctx
@@ -120,7 +128,9 @@ export class MicEngine {
     const last = this.compressorOn
       ? this.input.connect(this.highpass).connect(this.compressor)
       : this.input
-    last.connect(this.auto)
+    this.tune?.node.disconnect()
+    if (this.tuneOn && this.tune) last.connect(this.tune.node).connect(this.auto)
+    else last.connect(this.auto)
     last.connect(this.meter)
   }
 
@@ -196,6 +206,37 @@ export class MicEngine {
     this.releaseStream()
   }
 
+  /** Afinação suave: liga/desliga e quanto corrige (0 a 1). Resolve quando está pronta. */
+  setTune(on: boolean, strength: number): Promise<void> {
+    this.tuneStrength = strength
+    this.tune?.configure({ strength })
+    if (on === this.tuneOn && (!on || this.tune)) return Promise.resolve()
+    this.tuneOn = on
+    if (on && !this.tune) return this.loadTune()
+    this.wireDynamics()
+    return Promise.resolve()
+  }
+
+  private loadTune(): Promise<void> {
+    this.tuneLoading ??= import('./tune/node')
+      .then(({ SoftTuneNode }) => SoftTuneNode.create(this.ctx, { strength: this.tuneStrength }))
+      .then((tune) => {
+        this.tune = tune
+        tune.configure({ strength: this.tuneStrength })
+        this.wireDynamics()
+      })
+      .catch((err: unknown) => {
+        console.warn('afinação suave indisponível', err)
+        this.tuneFailed = true
+      })
+    return this.tuneLoading
+  }
+
+  /** Nota da melodia de referência neste instante (MIDI), para onde a afinação puxa. */
+  setTuneReference(midi: number | null) {
+    this.tune?.setReference(midi)
+  }
+
   /** Ajuste fino sobre o automático, em dB. */
   setTrim(db: number) {
     this.volume.gain.setTargetAtTime(dbToGain(db), this.ctx.currentTime, RAMP_S)
@@ -224,6 +265,7 @@ export class MicEngine {
   close() {
     this.releaseStream()
     this.volume.disconnect()
+    this.tune?.node.disconnect()
     this.echoLevel.disconnect()
     this.reverbLevel.disconnect()
   }
