@@ -61,3 +61,11 @@ describe('NowPlayingLyrics', () => {
     expect(await screen.findByText(/Nada tocando no PC agora/)).toBeInTheDocument()
   })
 })
+
+describe('NowPlayingLyrics — vídeo de karaokê', () => {
+  it('avisa que a letra está no telão', async () => {
+    stubFetch(() => json(playback({ position_s: 3 })))
+    render(<NowPlayingLyrics pollMs={10} isVideo={() => true} />)
+    expect(await screen.findByText(/a letra está no telão/)).toBeInTheDocument()
+  })
+})

@@ -34,6 +34,10 @@ class _Stored(BaseModel):
     items: list[_Entry] = []
 
 
+class QueueBusy(RuntimeError):
+    """A música ainda está sendo preparada."""
+
+
 class QueueNotFound(KeyError):
     pass
 
@@ -123,6 +127,17 @@ class QueueService:
             if delta == 0 or not 0 <= dst < len(items):
                 return
             items.insert(dst, items.pop(src))
+            self._changed()
+
+    def set_kind(self, video_id: str, kind: str) -> None:
+        """Corrige a detecção de karaokê: refaz o preparo como vídeo ou separando a voz."""
+        with self._lock:
+            url = self._state.items[self._index(video_id)].url
+        if self.jobs.busy(video_id):
+            raise QueueBusy(video_id)
+        self.jobs.cache.reset(video_id, kind)
+        self.jobs.submit(url)
+        with self._lock:
             self._changed()
 
     def retry(self, video_id: str) -> None:

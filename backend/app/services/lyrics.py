@@ -347,6 +347,8 @@ class LyricsService:
         quando alguém pedir."""
         if self.alignment is None or not self.alignment.enabled or self.vocals is None:
             return
+        if meta.kind == "video":  # já é karaokê: a letra está no vídeo
+            return
         if self._chosen_by_person(video_id):
             return
         artist, title = guess_artist_title(meta)

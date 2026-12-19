@@ -23,6 +23,8 @@ class FakeDownloader:
         self.download_calls = 0
         self.fail_with: Exception | None = None
         self.duration_s: float = 212.0
+        self.title = "Rick Astley - Never Gonna Give You Up (Official Video)"
+        self.video_calls = 0
         # Permite segurar o download para inspecionar estados intermediários.
         self.gate: threading.Event | None = None
 
@@ -30,7 +32,7 @@ class FakeDownloader:
         self.metadata_calls += 1
         return TrackMetadata(
             video_id=video_id,
-            title="Rick Astley - Never Gonna Give You Up (Official Video)",
+            title=self.title,
             channel="Rick Astley",
             duration_s=self.duration_s,
             source_url=canonical_url(video_id),
@@ -47,6 +49,14 @@ class FakeDownloader:
         audio.write_bytes(b"fake-audio")
         (dest / "cover.jpg").write_bytes(b"\xff\xd8\xff fake jpeg")
         return audio
+
+    def download_video(self, video_id: str, dest: Path, on_progress: ProgressCallback) -> Path:
+        self.video_calls += 1
+        on_progress(0.5, "baixando vídeo")
+        video = dest / "video.mp4"
+        video.write_bytes(b"fake-video")
+        (dest / "cover.jpg").write_bytes(b"\xff\xd8\xff fake jpeg")
+        return video
 
 
 class FakeSeparator:

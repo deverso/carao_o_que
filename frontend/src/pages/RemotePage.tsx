@@ -40,7 +40,9 @@ function statusLabel(track: TrackStatus | null): string {
     case 'separating':
       return 'Separando os vocais… (pode levar alguns minutos)'
     case 'ready':
-      return 'Pronta para cantar ✓'
+      return track.metadata?.kind === 'video'
+        ? 'Pronta para cantar ✓ (vídeo de karaokê)'
+        : 'Pronta para cantar ✓'
     case 'error':
       return track.error ?? 'Algo deu errado ao preparar a música'
   }
@@ -146,6 +148,9 @@ export default function RemotePage({ debounceMs = 350, pollMs = 1500 }: Props) {
 
       {mode === 'lyrics' ? (
         <NowPlayingLyrics
+          isVideo={(id) =>
+            queue.items.find((item) => item.videoId === id)?.track?.metadata?.kind === 'video'
+          }
           titleFor={(id) =>
             queue.items.find((item) => item.videoId === id)?.track?.metadata?.title ??
             titles[id] ??
@@ -316,7 +321,7 @@ export default function RemotePage({ debounceMs = 350, pollMs = 1500 }: Props) {
                         >
                           Tentar de novo
                         </button>
-                      ) : (
+                      ) : track?.metadata?.kind === 'video' ? null : (
                         <button
                           type="button"
                           aria-expanded={lyricsOpenId === item.videoId}

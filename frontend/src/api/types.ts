@@ -10,7 +10,11 @@ export interface TrackMetadata {
   channel: string | null
   duration_s: number | null
   source_url: string
+  /** "separate": separa a voz e mostra a letra; "video": já é karaokê, toca o vídeo. */
+  kind?: TrackKind
 }
+
+export type TrackKind = 'separate' | 'video'
 
 export interface TrackStatus {
   video_id: string
@@ -22,6 +26,8 @@ export interface TrackStatus {
   metadata: TrackMetadata | null
   audio_url: string | null
   cover_url: string | null
+  /** Vídeo de karaokê pronto (kind "video"): toca no lugar do instrumental. */
+  video_url?: string | null
 }
 
 export interface SearchResult {

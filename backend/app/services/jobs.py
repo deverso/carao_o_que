@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from app.config import Settings
 from app.models import JobStatus, TrackMetadata, TrackStatus
 from app.services.cache import TrackCache
+from app.services.karaoke import SEPARATE, VIDEO, looks_like_karaoke
 from app.services.separator import Separator
 from app.services.youtube import Downloader, extract_video_id
 
@@ -24,7 +25,8 @@ log = logging.getLogger(__name__)
 
 ALLOWED_TRANSITIONS: dict[JobStatus, set[JobStatus]] = {
     JobStatus.queued: {JobStatus.downloading, JobStatus.error},
-    JobStatus.downloading: {JobStatus.separating, JobStatus.error},
+    # downloading -> ready: vídeo que já é karaokê não passa pela separação.
+    JobStatus.downloading: {JobStatus.separating, JobStatus.ready, JobStatus.error},
     JobStatus.separating: {JobStatus.ready, JobStatus.error},
     JobStatus.ready: set(),
     JobStatus.error: {JobStatus.queued},
@@ -75,14 +77,16 @@ def track_urls(video_id: str) -> tuple[str, str]:
 
 def ready_status(meta: TrackMetadata, cached: bool) -> TrackStatus:
     audio, cover = track_urls(meta.video_id)
+    video = meta.kind == VIDEO
     return TrackStatus(
         video_id=meta.video_id,
         status=JobStatus.ready,
         progress=1.0,
         cached=cached,
         metadata=meta,
-        audio_url=audio,
+        audio_url=None if video else audio,
         cover_url=cover,
+        video_url=f"/api/tracks/{meta.video_id}/video" if video else None,
     )
 
 
@@ -121,6 +125,10 @@ class JobManager:
             error=job.error,
             metadata=job.metadata,
         )
+
+    def busy(self, video_id: str) -> bool:
+        job = self.jobs.get(video_id)
+        return job is not None and job.status not in (JobStatus.error, JobStatus.ready)
 
     def submit(self, url: str) -> tuple[TrackStatus, bool]:
         """Enfileira a URL. Retorna (status, criou_job). Cache hit não cria job."""
@@ -187,6 +195,18 @@ class JobManager:
                 f"vídeo muito longo ({int(meta.duration_s)}s); "
                 f"limite é {self.settings.max_duration_s}s (KARAOKE_MAX_DURATION_S)"
             )
+        # Vídeo que já é karaokê: baixa e toca como está, sem separar nem buscar letra.
+        kind = self.cache.kind_override(video_id) or (
+            VIDEO if looks_like_karaoke(meta) else SEPARATE
+        )
+        meta = meta.model_copy(update={"kind": kind})
+        job.metadata = meta
+        if kind == VIDEO:
+            log.info("job %s: já é karaokê, baixando o vídeo", video_id)
+            self.downloader.download_video(video_id, dest, job.set_progress)
+            self.cache.save(meta)
+            job.transition(JobStatus.ready, "pronto (vídeo de karaokê)")
+            return
         audio = self.downloader.download(video_id, dest, job.set_progress)
 
         job.transition(JobStatus.separating, "separando a voz (Demucs)")

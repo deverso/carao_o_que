@@ -8,6 +8,7 @@ import type {
   QueueEntry,
   QueueResponse,
   SearchResponse,
+  TrackKind,
   TrackStatus,
 } from './types'
 
@@ -124,6 +125,15 @@ export function moveInQueue(videoId: string, delta: -1 | 1): Promise<QueueRespon
 
 export function retryInQueue(videoId: string): Promise<QueueResponse> {
   return request<QueueResponse>(`${queuePath(videoId)}/retry`, { method: 'POST' })
+}
+
+/** Corrige a detecção de karaokê: "video" toca o vídeo como está, "separate" separa a voz. */
+export function setKindInQueue(videoId: string, kind: TrackKind): Promise<QueueResponse> {
+  return request<QueueResponse>(`${queuePath(videoId)}/kind`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind }),
+  })
 }
 
 /** O que está tocando no PC agora (o celular usa para mostrar a letra junto). */

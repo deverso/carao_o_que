@@ -67,6 +67,14 @@ async def get_audio(video_id: str, services: ServicesDep) -> FileResponse:
     return FileResponse(services.cache.instrumental_path(video_id), media_type="audio/wav")
 
 
+@router.get("/{video_id}/video")
+async def get_video(video_id: str, services: ServicesDep) -> FileResponse:
+    path = services.cache.video_path(_check_id(video_id))
+    if not path.is_file():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "vídeo não disponível")
+    return FileResponse(path, media_type="video/mp4")
+
+
 @router.get("/{video_id}/cover")
 async def get_cover(video_id: str, services: ServicesDep) -> FileResponse:
     path = services.cache.cover_path(_check_id(video_id))

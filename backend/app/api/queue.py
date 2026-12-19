@@ -5,9 +5,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.deps import get_services
-from app.models import QueueAdd, QueueItem, QueueMove, QueueResponse
+from app.models import KindUpdate, QueueAdd, QueueItem, QueueMove, QueueResponse
 from app.services.container import Services
-from app.services.queue import QueueNotFound
+from app.services.queue import QueueBusy, QueueNotFound
 from app.services.youtube import InvalidYouTubeUrl
 
 router = APIRouter(prefix="/api/queue", tags=["queue"])
@@ -58,4 +58,16 @@ async def retry_in_queue(video_id: str, services: ServicesDep) -> QueueResponse:
         services.queue.retry(video_id)
     except QueueNotFound as exc:
         raise _not_found() from exc
+    return services.queue.snapshot()
+
+
+@router.post("/{video_id}/kind", response_model=QueueResponse)
+async def set_kind(video_id: str, body: KindUpdate, services: ServicesDep) -> QueueResponse:
+    """Corrige a detecção: "video" toca o vídeo como está; "separate" separa a voz."""
+    try:
+        services.queue.set_kind(video_id, body.kind)
+    except QueueNotFound as exc:
+        raise _not_found() from exc
+    except QueueBusy as exc:
+        raise HTTPException(409, "a música ainda está sendo preparada") from exc
     return services.queue.snapshot()

@@ -41,6 +41,10 @@ export default function App() {
           onRetry={(id) => void queue.retry(id).catch(console.error)}
           lyricsOpenId={lyricsOpenId}
           onToggleLyrics={(id) => setLyricsOpenId((open) => (open === id ? null : id))}
+          onSetKind={(id, kind) => {
+            if (id === selectedId) setSelectedId(null) // o player troca de vídeo/instrumental
+            queue.setKind(id, kind)
+          }}
           onLyricsChosen={() => {
             setLyricsRevision((r) => r + 1)
             setLyricsOpenId(null) // escolheu: fecha a lista

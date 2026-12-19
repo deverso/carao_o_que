@@ -128,3 +128,12 @@ Registro de decisões relevantes. Mais recentes no fim.
     só para trocar ("Trocar letra"), e a troca da pessoa (`chosen_by: "user"`) nunca é
     desfeita. Sem o alinhador instalado, continua a escolha pela duração. A caixa de debug do
     LRCLIB foi removida.
+
+## 2026-12-19 — Vídeos que já são karaokê
+
+24. **Vídeo de karaokê toca como está.** Se o título tem "karaokê", "videokê", "playback",
+    "sing along", "off vocal" ou "instrumental com letra", o preparo baixa o vídeo (MP4 até
+    1080p) e pula separação, letra e alinhamento (`kind: "video"`, `video_url`). "Instrumental"
+    sozinho não conta, porque costuma vir sem letra na tela. A detecção erra às vezes, então a
+    fila do PC tem "É karaokê" / "Separar voz", que refaz o preparo com o outro tipo e guarda a
+    correção (`kind.json`). No celular, "Ver letra atual" avisa que a letra está no telão.

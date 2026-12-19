@@ -88,3 +88,35 @@ describe('Preview — tela cheia', () => {
     expect(bar()).not.toHaveAttribute('aria-hidden') // fora da tela cheia, sempre visível
   })
 })
+
+describe('Preview — vídeo de karaokê', () => {
+  it('toca o vídeo como está, sem letra nem instrumental', async () => {
+    const fetchMock = stubFetch(() => json({}))
+    const video: QueueItem = {
+      ...item,
+      track: {
+        ...item.track!,
+        audio_url: null,
+        video_url: `/api/tracks/${ID}/video`,
+        metadata: {
+          video_id: ID,
+          title: 'Música (Karaokê)',
+          artist: null,
+          track: null,
+          channel: null,
+          duration_s: 200,
+          source_url: '',
+          kind: 'video',
+        },
+      },
+    }
+    const { container } = render(<Preview item={video} />)
+    expect(container.querySelector('video')).toHaveAttribute('src', `/api/tracks/${ID}/video`)
+    expect(container.querySelector('audio')).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Letra' })).toBeNull()
+    // Avisa o backend do que está tocando (o celular mostra que a letra está no telão).
+    await act(() => vi.advanceTimersByTimeAsync(10))
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/lyrics'))).toBe(false)
+    expect(fetchMock.mock.calls.some(([url]) => url === '/api/playback')).toBe(true)
+  })
+})

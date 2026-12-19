@@ -1,4 +1,4 @@
-import type { JobStatus } from '../api/types'
+import type { JobStatus, TrackKind } from '../api/types'
 import type { QueueItem } from '../queue/queue'
 import { LyricsPicker } from './LyricsPicker'
 
@@ -29,6 +29,8 @@ interface Props {
   lyricsOpenId?: string | null
   onToggleLyrics?: (videoId: string) => void
   onLyricsChosen?: (videoId: string) => void
+  /** Corrige a detecção de karaokê (refaz o preparo). */
+  onSetKind?: (videoId: string, kind: TrackKind) => void
 }
 
 function title(item: QueueItem): string {
@@ -50,6 +52,7 @@ export function QueueList({
   lyricsOpenId = null,
   onToggleLyrics,
   onLyricsChosen,
+  onSetKind,
 }: Props) {
   if (items.length === 0) {
     return <p className="text-sm text-neutral-500">A fila está vazia. Busque uma música acima.</p>
@@ -61,6 +64,7 @@ export function QueueList({
         const status = item.track?.status ?? 'queued'
         const progress = item.track?.progress
         const selected = item.videoId === selectedId
+        const isVideo = item.track?.metadata?.kind === 'video'
         return (
           <li
             key={item.videoId}
@@ -79,6 +83,11 @@ export function QueueList({
                       ? ` ${Math.round(progress * 100)}%`
                       : ''}
                   </span>
+                  {isVideo && (
+                    <span className="rounded bg-amber-900 px-1.5 py-0.5 text-amber-200">
+                      vídeo de karaokê
+                    </span>
+                  )}
                   {item.track?.cached && status === 'ready' && <span>do cache</span>}
                   {subtitle(item) && <span className="truncate">{subtitle(item)}</span>}
                 </p>
@@ -93,7 +102,21 @@ export function QueueList({
                     Ouvir
                   </button>
                 )}
-                {onToggleLyrics && status !== 'error' && (
+                {onSetKind && status === 'ready' && (
+                  <button
+                    type="button"
+                    title={
+                      isVideo
+                        ? 'Não é karaokê: separar a voz e mostrar a letra'
+                        : 'Já é um vídeo de karaokê: tocar o vídeo como está'
+                    }
+                    onClick={() => onSetKind(item.videoId, isVideo ? 'separate' : 'video')}
+                    className="rounded px-2 py-1 text-neutral-400 hover:bg-neutral-800"
+                  >
+                    {isVideo ? 'Separar voz' : 'É karaokê'}
+                  </button>
+                )}
+                {onToggleLyrics && status !== 'error' && !isVideo && (
                   <button
                     type="button"
                     aria-expanded={lyricsOpenId === item.videoId}

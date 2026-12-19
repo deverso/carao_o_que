@@ -11,6 +11,8 @@ interface Props {
   pollMs?: number
   /** Título da música para o cabeçalho (vem da fila). */
   titleFor?: (videoId: string) => string | null
+  /** Vídeo que já é karaokê: a letra está no próprio vídeo, no telão. */
+  isVideo?: (videoId: string) => boolean
 }
 
 interface Clock {
@@ -24,7 +26,7 @@ interface Clock {
  * Letra da música que está tocando no PC, no mesmo ponto dele. A posição chega do backend a
  * cada `pollMs` e, entre uma consulta e outra, avança pelo relógio do celular.
  */
-export function NowPlayingLyrics({ pollMs = 1000, titleFor }: Props) {
+export function NowPlayingLyrics({ pollMs = 1000, titleFor, isVideo }: Props) {
   const [state, setState] = useState<PlaybackState | null>(null)
   const [error, setError] = useState<string | null>(null)
   const clock = useRef<Clock>({ positionS: 0, playing: false, at: 0 })
@@ -117,6 +119,19 @@ export function NowPlayingLyrics({ pollMs = 1000, titleFor }: Props) {
       <p className="text-sm text-neutral-400">
         Nada tocando no PC agora. Quando uma música começar, a letra aparece aqui.
       </p>
+    )
+  }
+
+  if (isVideo?.(videoId)) {
+    return (
+      <section aria-label="Letra atual" className="flex flex-col gap-2">
+        <p className="text-sm font-medium text-neutral-300">
+          {titleFor?.(videoId) ?? 'Tocando no PC'}
+        </p>
+        <p className="rounded-lg bg-neutral-900 p-4 text-lg">
+          Esta música é um vídeo de karaokê: a letra está no telão. 🎤
+        </p>
+      </section>
     )
   }
 

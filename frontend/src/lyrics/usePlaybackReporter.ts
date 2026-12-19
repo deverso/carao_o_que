@@ -9,7 +9,7 @@ export const REPORT_EVERY_MS = 2000
  * para o celular mostrar a letra no mesmo ponto. Falhas são ignoradas: é só um espelho.
  */
 export function usePlaybackReporter(
-  audioRef: RefObject<HTMLAudioElement | null>,
+  audioRef: RefObject<HTMLMediaElement | null>,
   videoId: string,
   offsetMs: number,
 ) {

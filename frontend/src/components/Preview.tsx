@@ -1,7 +1,34 @@
 import { useEffect, useRef, useState } from 'react'
 import { useActivity } from '../hooks/useActivity'
+import { usePlaybackReporter } from '../lyrics/usePlaybackReporter'
 import type { QueueItem } from '../queue/queue'
 import { LyricsView } from './LyricsView'
+
+/** Vídeo que já é karaokê: toca como está (o celular só sabe o que está tocando). */
+function KaraokeVideo({
+  videoId,
+  src,
+  fullscreen,
+  controls,
+}: {
+  videoId: string
+  src: string
+  fullscreen: boolean
+  controls: boolean
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null)
+  usePlaybackReporter(videoRef, videoId, 0)
+  return (
+    <video
+      ref={videoRef}
+      key={videoId}
+      controls={controls}
+      autoPlay
+      src={src}
+      className={`w-full bg-black object-contain ${fullscreen ? 'h-full' : 'max-h-[60vh]'}`}
+    />
+  )
+}
 
 /** Player do karaokê: instrumental, capa ao fundo e letra sincronizada, com tela cheia. */
 export function Preview({
@@ -31,7 +58,8 @@ export function Preview({
   }
 
   const track = item.track
-  if (!track?.audio_url) return null
+  const videoUrl = track?.video_url ?? null
+  if (!track || (!track.audio_url && !videoUrl)) return null
   return (
     <section
       ref={sectionRef}
@@ -40,7 +68,7 @@ export function Preview({
         fullscreen ? 'h-screen w-screen' : 'rounded-lg border'
       } ${showControls ? '' : 'cursor-none'}`}
     >
-      {track.cover_url && (
+      {track.cover_url && !videoUrl && (
         <img src={track.cover_url} alt="" className="absolute inset-0 h-full w-full object-cover" />
       )}
       <div
@@ -69,24 +97,37 @@ export function Preview({
               {fullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
             </button>
           </div>
-          <audio
-            ref={audioRef}
-            key={item.videoId}
-            controls
-            autoPlay
-            src={track.audio_url}
-            className="w-full"
-          />
+          {!videoUrl && (
+            <audio
+              ref={audioRef}
+              key={item.videoId}
+              controls
+              autoPlay
+              src={track.audio_url ?? undefined}
+              className="w-full"
+            />
+          )}
         </div>
-        <div className={fullscreen ? 'min-h-0 flex-1' : ''}>
-          <LyricsView
-            key={`${item.videoId}-${lyricsRevision}`}
-            videoId={item.videoId}
-            audioRef={audioRef}
-            fullscreen={fullscreen}
-            toolbarVisible={showControls}
-          />
-        </div>
+        {videoUrl ? (
+          <div className={fullscreen ? 'absolute inset-0' : ''}>
+            <KaraokeVideo
+              videoId={item.videoId}
+              src={videoUrl}
+              fullscreen={fullscreen}
+              controls={showControls}
+            />
+          </div>
+        ) : (
+          <div className={fullscreen ? 'min-h-0 flex-1' : ''}>
+            <LyricsView
+              key={`${item.videoId}-${lyricsRevision}`}
+              videoId={item.videoId}
+              audioRef={audioRef}
+              fullscreen={fullscreen}
+              toolbarVisible={showControls}
+            />
+          </div>
+        )}
       </div>
     </section>
   )

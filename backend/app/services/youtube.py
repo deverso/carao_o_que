@@ -72,6 +72,10 @@ class Downloader(Protocol):
         """Baixa áudio + capa em `dest`. Retorna o caminho do áudio baixado."""
         ...
 
+    def download_video(self, video_id: str, dest: Path, on_progress: ProgressCallback) -> Path:
+        """Baixa o vídeo (com som) + capa em `dest`, como video.mp4."""
+        ...
+
 
 def metadata_from_info(video_id: str, info: dict[str, Any]) -> TrackMetadata:
     return TrackMetadata(
@@ -104,6 +108,36 @@ class YtDlpDownloader:
         with YoutubeDL(self._base_opts()) as ydl:
             info = ydl.extract_info(canonical_url(video_id), download=False)
         return metadata_from_info(video_id, info or {})
+
+    def download_video(self, video_id: str, dest: Path, on_progress: ProgressCallback) -> Path:
+        from yt_dlp import YoutubeDL
+
+        def hook(d: dict[str, Any]) -> None:
+            if d.get("status") == "downloading":
+                total = d.get("total_bytes") or d.get("total_bytes_estimate")
+                done = d.get("downloaded_bytes") or 0
+                on_progress(min(done / total, 1.0) if total else None, "baixando vídeo")
+
+        opts = {
+            **self._base_opts(),
+            # MP4 (H.264 + AAC) toca em qualquer navegador; até 1080p.
+            "format": "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080][ext=mp4]/bv*+ba/b",
+            "merge_output_format": "mp4",
+            "outtmpl": {"default": str(dest / "video.%(ext)s"), "thumbnail": str(dest / "cover")},
+            "writethumbnail": True,
+            "postprocessors": [{"key": "FFmpegThumbnailsConvertor", "format": "jpg"}],
+            "progress_hooks": [hook],
+        }
+        with YoutubeDL(opts) as ydl:
+            ydl.extract_info(canonical_url(video_id), download=True)
+        video = dest / "video.mp4"
+        if not video.is_file():
+            others = [p for p in dest.glob("video.*") if p.suffix not in {".part", ".ytdl"}]
+            if not others:
+                raise RuntimeError("yt-dlp terminou mas o vídeo não foi encontrado")
+            others[0].rename(video)
+        on_progress(1.0, "download concluído")
+        return video
 
     def download(self, video_id: str, dest: Path, on_progress: ProgressCallback) -> Path:
         from yt_dlp import YoutubeDL

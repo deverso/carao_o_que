@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { addToQueue, getQueue, moveInQueue, removeFromQueue, retryInQueue } from '../api/client'
-import type { QueueResponse } from '../api/types'
+import {
+  addToQueue,
+  getQueue,
+  moveInQueue,
+  removeFromQueue,
+  retryInQueue,
+  setKindInQueue,
+} from '../api/client'
+import type { QueueResponse, TrackKind } from '../api/types'
 import { clearLegacyQueue, fromEntry, moveItem, takeLegacyQueue, type QueueItem } from './queue'
 
 export const POLL_INTERVAL_MS = 2000
@@ -16,6 +23,8 @@ export interface QueueApi {
   remove: (videoId: string) => void
   move: (videoId: string, delta: -1 | 1) => void
   retry: (videoId: string) => Promise<void>
+  /** Corrige a detecção de karaokê e refaz o preparo. */
+  setKind: (videoId: string, kind: TrackKind) => void
 }
 
 /**
@@ -129,5 +138,10 @@ export function useQueue(pollMs: number = POLL_INTERVAL_MS): QueueApi {
     }
   }, [refresh, pollMs])
 
-  return { items, loaded, error, add, remove, move, retry }
+  const setKind = useCallback(
+    (videoId: string, kind: TrackKind) => mutate(() => setKindInQueue(videoId, kind)),
+    [mutate],
+  )
+
+  return { items, loaded, error, add, remove, move, retry, setKind }
 }

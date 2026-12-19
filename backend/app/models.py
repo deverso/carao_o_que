@@ -23,6 +23,8 @@ class TrackMetadata(BaseModel):
     channel: str | None = None
     duration_s: float | None = None
     source_url: str
+    # "separate": separa a voz e mostra a letra; "video": já é karaokê, só toca o vídeo.
+    kind: str = "separate"
 
 
 class TrackStatus(BaseModel):
@@ -36,6 +38,8 @@ class TrackStatus(BaseModel):
     metadata: TrackMetadata | None = None
     audio_url: str | None = None
     cover_url: str | None = None
+    # Vídeo de karaokê pronto (kind "video"): o player toca ele no lugar do instrumental.
+    video_url: str | None = None
 
 
 class ProcessRequest(BaseModel):
@@ -202,3 +206,9 @@ class PlaybackState(PlaybackReport):
 
     # False quando o PC parou de mandar notícias (aba fechada, sem rede).
     live: bool = False
+
+
+class KindUpdate(BaseModel):
+    """Corrige a detecção: "video" (já é karaokê) ou "separate" (separar a voz)."""
+
+    kind: str = Field(pattern="^(video|separate)$")

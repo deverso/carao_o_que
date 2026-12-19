@@ -27,7 +27,6 @@ def test_happy_path_transitions():
     [
         ([], JobStatus.separating),
         ([], JobStatus.ready),
-        ([JobStatus.downloading], JobStatus.ready),
         ([JobStatus.downloading, JobStatus.separating, JobStatus.ready], JobStatus.error),
         ([JobStatus.downloading, JobStatus.separating, JobStatus.ready], JobStatus.queued),
     ],

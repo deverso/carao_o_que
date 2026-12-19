@@ -25,6 +25,9 @@ VOCALS = "vocals.wav"
 COVER = "cover.jpg"
 TRACK_FILE = "track.json"
 LYRICS_FILE = "lyrics.json"
+VIDEO = "video.mp4"
+# Correção manual do tipo da faixa ("video" ou "separate"), mantida ao reprocessar.
+KIND_FILE = "kind.json"
 MANUAL_LYRICS_FILE = "lyrics.manual.txt"
 
 
@@ -49,7 +52,29 @@ class TrackCache:
 
     def is_ready(self, video_id: str) -> bool:
         base = self.dir_for(video_id)
-        return (base / TRACK_FILE).is_file() and (base / INSTRUMENTAL).is_file()
+        return (base / TRACK_FILE).is_file() and (
+            (base / INSTRUMENTAL).is_file() or (base / VIDEO).is_file()
+        )
+
+    def video_path(self, video_id: str) -> Path:
+        return self.dir_for(video_id) / VIDEO
+
+    def kind_override(self, video_id: str) -> str | None:
+        data = self.read_json(video_id, KIND_FILE)
+        return data.get("kind") if isinstance(data, dict) else None
+
+    def reset(self, video_id: str, kind: str) -> None:
+        """Apaga o preparo para refazer com outro tipo (guarda a correção e a letra manual)."""
+        base = self.dir_for(video_id)
+        if base.exists():
+            for child in base.iterdir():
+                if child.name in (MANUAL_LYRICS_FILE, LYRICS_FILE):
+                    continue
+                if child.is_dir():
+                    shutil.rmtree(child, ignore_errors=True)
+                else:
+                    child.unlink(missing_ok=True)
+        self.write_json(video_id, KIND_FILE, {"kind": kind})
 
     def load(self, video_id: str) -> TrackMetadata | None:
         if not self.is_ready(video_id):
@@ -79,7 +104,7 @@ class TrackCache:
         if not base.exists() or self.is_ready(video_id):
             return
         for child in base.iterdir():
-            if child.name in (MANUAL_LYRICS_FILE, LYRICS_FILE):
+            if child.name in (MANUAL_LYRICS_FILE, LYRICS_FILE, KIND_FILE):
                 continue
             if child.is_dir():
                 shutil.rmtree(child, ignore_errors=True)
