@@ -1,11 +1,16 @@
-import { useCallback, useEffect, useReducer, useRef } from 'react'
-import { ApiError, getTrackStatus, processTrack } from '../api/client'
-import { isPending, loadQueue, queueReducer, saveQueue, type QueueItem } from './queue'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { addToQueue, getQueue, moveInQueue, removeFromQueue, retryInQueue } from '../api/client'
+import type { QueueResponse } from '../api/types'
+import { clearLegacyQueue, fromEntry, moveItem, takeLegacyQueue, type QueueItem } from './queue'
 
 export const POLL_INTERVAL_MS = 2000
 
 export interface QueueApi {
   items: QueueItem[]
+  /** false até a primeira resposta do backend. */
+  loaded: boolean
+  /** Erro da última consulta (backend fora do ar); null quando está tudo certo. */
+  error: string | null
   /** Enfileira e devolve o video_id. */
   add: (url: string) => Promise<string>
   remove: (videoId: string) => void
@@ -13,66 +18,116 @@ export interface QueueApi {
   retry: (videoId: string) => Promise<void>
 }
 
-export function useQueue(): QueueApi {
-  const [items, dispatch] = useReducer(queueReducer, undefined, () => loadQueue())
-  const itemsRef = useRef(items)
+/**
+ * Fila compartilhada: mora no backend e é a mesma no PC e nos celulares.
+ * Consulta a cada `pollMs` (traz músicas adicionadas em outro aparelho e o andamento do preparo).
+ */
+export function useQueue(pollMs: number = POLL_INTERVAL_MS): QueueApi {
+  const [items, setItems] = useState<QueueItem[]>([])
+  const [loaded, setLoaded] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  // Respostas podem chegar fora de ordem: uma mais antiga nunca sobrescreve uma mais nova.
+  const requestSeq = useRef(0)
+  const appliedSeq = useRef(0)
 
-  useEffect(() => {
-    itemsRef.current = items
-    saveQueue(items)
-  }, [items])
-
-  const add = useCallback(async (url: string) => {
-    // Erros (URL inválida, backend fora) sobem para o formulário mostrar.
-    const track = await processTrack(url)
-    dispatch({ type: 'add', url, track })
-    return track.video_id
+  const apply = useCallback((response: QueueResponse, seq: number) => {
+    if (seq < appliedSeq.current) return
+    appliedSeq.current = seq
+    setItems(response.items.map(fromEntry))
+    setLoaded(true)
+    setError(null)
   }, [])
 
-  const retry = useCallback(async (videoId: string) => {
-    const item = itemsRef.current.find((i) => i.videoId === videoId)
-    if (!item) return
-    const track = await processTrack(item.url)
-    dispatch({ type: 'update', track })
-  }, [])
-
-  const remove = useCallback((videoId: string) => dispatch({ type: 'remove', videoId }), [])
-  const move = useCallback(
-    (videoId: string, delta: -1 | 1) => dispatch({ type: 'move', videoId, delta }),
-    [],
+  const refresh = useCallback(
+    async (signal?: AbortSignal) => {
+      const seq = ++requestSeq.current
+      apply(await getQueue(signal), seq)
+    },
+    [apply],
   )
 
-  // Consulta o status das músicas em processamento.
-  useEffect(() => {
-    let cancelled = false
-    const controller = new AbortController()
+  const mutate = useCallback(
+    (call: () => Promise<QueueResponse>) => {
+      const seq = ++requestSeq.current
+      call()
+        .then((response) => apply(response, seq))
+        .catch((err: unknown) => {
+          console.error(err)
+          void refresh().catch(() => {})
+        })
+    },
+    [apply, refresh],
+  )
 
-    async function poll() {
-      const pending = itemsRef.current.filter(isPending)
-      await Promise.all(
-        pending.map(async (item) => {
-          try {
-            const track = await getTrackStatus(item.videoId, controller.signal)
-            if (!cancelled) dispatch({ type: 'update', track })
-          } catch (error) {
-            // 404: o backend reiniciou e perdeu o job em memória; reenvia a URL.
-            if (error instanceof ApiError && error.status === 404 && !cancelled) {
-              const track = await processTrack(item.url).catch(() => null)
-              if (track && !cancelled) dispatch({ type: 'update', track })
-            }
-          }
-        }),
+  const add = useCallback(
+    async (url: string) => {
+      // Erros (URL inválida, backend fora) sobem para o formulário mostrar.
+      const entry = await addToQueue(url)
+      const item = fromEntry(entry)
+      setItems((current) =>
+        current.some((i) => i.videoId === item.videoId) ? current : [...current, item],
       )
-    }
+      void refresh().catch(() => {})
+      return entry.video_id
+    },
+    [refresh],
+  )
 
+  const remove = useCallback(
+    (videoId: string) => {
+      setItems((current) => current.filter((item) => item.videoId !== videoId))
+      mutate(() => removeFromQueue(videoId))
+    },
+    [mutate],
+  )
+
+  const move = useCallback(
+    (videoId: string, delta: -1 | 1) => {
+      setItems((current) => moveItem(current, videoId, delta))
+      mutate(() => moveInQueue(videoId, delta))
+    },
+    [mutate],
+  )
+
+  const retry = useCallback(
+    async (videoId: string) => {
+      const seq = ++requestSeq.current
+      apply(await retryInQueue(videoId), seq)
+    },
+    [apply],
+  )
+
+  // Leva a fila antiga deste navegador (localStorage) para o backend, uma vez.
+  useEffect(() => {
+    const legacy = takeLegacyQueue()
+    if (legacy.length === 0) return
+    clearLegacyQueue()
+    void (async () => {
+      for (const url of legacy) await addToQueue(url).catch(console.error)
+      await refresh().catch(() => {})
+    })()
+  }, [refresh])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const poll = () =>
+      refresh(controller.signal).catch((err: unknown) => {
+        if (controller.signal.aborted) return
+        setError(err instanceof Error ? err.message : String(err))
+      })
     void poll()
-    const timer = setInterval(() => void poll(), POLL_INTERVAL_MS)
+    const timer = setInterval(() => void poll(), pollMs)
+    // Ao voltar para a aba (celular desbloqueado), atualiza na hora.
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void poll()
+    }
+    document.addEventListener('visibilitychange', onVisible)
     return () => {
-      cancelled = true
       controller.abort()
       clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [])
+  }, [refresh, pollMs])
 
-  return { items, add, remove, move, retry }
+  return { items, loaded, error, add, remove, move, retry }
 }

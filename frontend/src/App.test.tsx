@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import type { HealthResponse, NetworkInfo, TrackStatus } from './api/types'
+import { FakeQueue } from './test/api'
 
 const health: HealthResponse = {
   status: 'degraded',
@@ -85,12 +86,14 @@ describe('App', () => {
   })
 
   it('adiciona uma URL, acompanha o status e libera a pré-escuta', async () => {
-    let current = status('downloading', { progress: 0.42 })
-    const fetchMock = vi.fn(async (path: string) => {
+    let current = status('queued')
+    const queue = new FakeQueue()
+    queue.track = () => current
+    const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
       if (path === '/health') return json(health)
       if (path === '/api/network') return json(network)
-      if (path === '/api/tracks/process') return json(status('queued'), { status: 202 })
-      if (path.endsWith('/status')) return json(current)
+      const fromQueue = queue.handle(path, init)
+      if (fromQueue) return fromQueue
       throw new Error(`rota inesperada ${path}`)
     })
     vi.stubGlobal('fetch', fetchMock)
@@ -110,6 +113,7 @@ describe('App', () => {
       'true',
     )
 
+    current = status('downloading', { progress: 0.42 })
     await act(() => vi.advanceTimersByTimeAsync(2100))
     expect(await within(list).findByText(/Baixando 42%/)).toBeInTheDocument()
 
@@ -125,7 +129,31 @@ describe('App', () => {
     const audio = document.querySelector('audio')
     expect(audio?.getAttribute('src')).toBe(`/api/tracks/${ID}/audio`)
 
-    expect(JSON.parse(localStorage.getItem('karaoke.queue.v1')!)).toHaveLength(1)
+    // A fila mora no backend (compartilhada com os celulares), não no navegador.
+    expect(queue.items.map((item) => item.video_id)).toEqual([ID])
+    expect(localStorage.getItem('karaoke.queue.v1')).toBeNull()
+  })
+
+  it('leva a fila antiga do navegador para o backend', async () => {
+    localStorage.setItem(
+      'karaoke.queue.v1',
+      JSON.stringify([{ videoId: ID, url: `https://youtu.be/${ID}`, track: null }]),
+    )
+    const queue = new FakeQueue()
+    queue.track = () => status('ready')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string, init?: RequestInit) => {
+        if (path === '/health') return json(health)
+        if (path === '/api/network') return json(network)
+        return queue.handle(path, init) ?? json({ detail: 'rota inesperada' }, { status: 404 })
+      }),
+    )
+    render(<App />)
+    const list = await screen.findByRole('list', { name: 'Fila de músicas' })
+    expect(await within(list).findByText('Pronta')).toBeInTheDocument()
+    expect(queue.items.map((item) => item.url)).toEqual([`https://youtu.be/${ID}`])
+    expect(localStorage.getItem('karaoke.queue.v1')).toBeNull()
   })
 
   it('mostra o erro do backend para URL inválida', async () => {
