@@ -161,6 +161,41 @@ describe('Preview — vídeo de karaokê', () => {
     expect(onFinished).toHaveBeenCalledTimes(1)
   })
 
+  it('DEBUG: o botão pula para o fim e a música recebe uma nota aleatória', async () => {
+    const fetchMock = stubFetch((url, init) =>
+      url === '/api/scores' && init?.method === 'POST'
+        ? json(
+            {
+              entry: {
+                id: 'e',
+                video_id: ID,
+                title: 't',
+                participant_id: null,
+                score: JSON.parse(String(init.body)).score,
+                created_at: 0,
+              },
+              position: 1,
+              ranking: [],
+            },
+            201,
+          )
+        : json(lyrics),
+    )
+    const { container } = render(<Preview item={item} />)
+    const audio = container.querySelector('audio')!
+    Object.defineProperty(audio, 'duration', { configurable: true, value: 200 })
+    audio.play = () => Promise.resolve()
+    fireEvent.click(screen.getByRole('button', { name: 'DEBUG: fim + nota' }))
+    expect(audio.currentTime).toBe(195)
+    fireEvent.ended(audio)
+    await act(() => vi.advanceTimersByTimeAsync(10))
+    const post = fetchMock.mock.calls.find(([url]) => url === '/api/scores')
+    const score = JSON.parse(String(post![1]!.body)).score
+    expect(score).toBeGreaterThanOrEqual(40)
+    expect(score).toBeLessThanOrEqual(100)
+    expect(screen.getByRole('dialog', { name: 'Nota' })).toBeInTheDocument()
+  })
+
   it('música sem nota (microfone desligado) segue direto para a próxima', () => {
     const onFinished = vi.fn()
     const { container } = render(<Preview item={item} onFinished={onFinished} />)

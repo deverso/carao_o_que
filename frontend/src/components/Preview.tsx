@@ -13,6 +13,7 @@ import type { ScoreResult } from '../api/types'
 import { pickPhrase } from '../scoring/phrases'
 import { useScoring } from '../scoring/useScoring'
 import { CornerQr } from './ConnectPhone'
+import { DebugSkip } from './DebugSkip' // DEBUG
 import { EndScreen } from './EndScreen'
 import { FeedbackBadge, ScoreFlow } from './ScoreScreens'
 import { LyricsView } from './LyricsView'
@@ -76,6 +77,7 @@ export function Preview({
   const [ending, setEnding] = useState<{ videoId: string; message: string } | null>(null)
   // Nota e ranking do fim de uma música separada (só com o microfone ligado).
   const [scored, setScored] = useState<{ videoId: string; result: ScoreResult } | null>(null)
+  const debugScoreRef = useRef<number | null>(null) // DEBUG: nota aleatória do teste
   const levels = useLevels(item.videoId)
   const { loudness, trims } = levels
   const mic = useMic({ targetDb: loudness?.voice_target_lufs ?? null, trimDb: trims.micDb })
@@ -113,7 +115,9 @@ export function Preview({
   })
 
   function finishSong() {
-    const summary = scoring.summary()
+    const debugScore = debugScoreRef.current // DEBUG
+    debugScoreRef.current = null // DEBUG
+    const summary = debugScore !== null ? { score: debugScore } : scoring.summary() // DEBUG
     // Sem nota (microfone desligado): vai direto para a próxima.
     if (summary?.score == null) {
       onFinished?.()
@@ -176,6 +180,11 @@ export function Preview({
             <p className="min-w-0 flex-1 truncate font-semibold">
               {track.metadata?.title ?? item.videoId}
             </p>
+            {/* DEBUG */}
+            <DebugSkip
+              container={() => sectionRef.current}
+              onArm={(score) => (debugScoreRef.current = score)}
+            />
             <button
               type="button"
               onClick={toggleFullscreen}
