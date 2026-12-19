@@ -1,34 +1,28 @@
 import { QRCodeSVG } from 'qrcode.react'
-import { useEffect, useState } from 'react'
-import { getNetworkInfo } from '../api/client'
-import { buildRemoteUrl } from '../lib/remoteUrl'
+import { useRemoteUrl } from '../hooks/useRemoteUrl'
 
-type State =
-  | { kind: 'loading' }
-  | { kind: 'ok'; url: string }
-  | { kind: 'no-ip' }
-  | { kind: 'error'; message: string }
+/** Só o QR Code, sem texto (canto da tela cheia). */
+export function CornerQr({ className = '' }: { className?: string }) {
+  const state = useRemoteUrl()
+  if (state.kind !== 'ok') return null
+  return (
+    <div className={`rounded-lg bg-white p-[0.8vh] shadow-lg ${className}`}>
+      <QRCodeSVG
+        value={state.url}
+        size={256}
+        level="M"
+        bgColor="#ffffff"
+        fgColor="#000000"
+        title="QR Code para escolher músicas no celular"
+        style={{ width: '13vh', height: '13vh', display: 'block' }}
+      />
+    </div>
+  )
+}
 
 /** Cartão com o QR Code que abre a escolha de música no celular (mesma rede Wi-Fi). */
 export default function ConnectPhone() {
-  const [state, setState] = useState<State>({ kind: 'loading' })
-
-  useEffect(() => {
-    const controller = new AbortController()
-    getNetworkInfo(controller.signal)
-      .then((info) => {
-        setState(
-          info.lan_ip
-            ? { kind: 'ok', url: buildRemoteUrl(info.lan_ip, window.location) }
-            : { kind: 'no-ip' },
-        )
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        setState({ kind: 'error', message: error instanceof Error ? error.message : String(error) })
-      })
-    return () => controller.abort()
-  }, [])
+  const state = useRemoteUrl()
 
   return (
     <section

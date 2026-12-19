@@ -120,3 +120,16 @@ describe('Preview — vídeo de karaokê', () => {
     expect(fetchMock.mock.calls.some(([url]) => url === '/api/playback')).toBe(true)
   })
 })
+
+describe('Preview — QR Code em tela cheia', () => {
+  it('mostra só o QR Code no canto quando está em tela cheia', async () => {
+    stubFetch((url) => (url === '/api/network' ? json({ lan_ip: '192.168.0.10' }) : json(lyrics)))
+    render(<Preview item={item} />)
+    await screen.findByText('Primeira')
+    expect(screen.queryByTitle('QR Code para escolher músicas no celular')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tela cheia' }))
+    expect(await screen.findByTitle('QR Code para escolher músicas no celular')).toBeInTheDocument()
+    expect(screen.queryByText(/Aponte a câmera/)).toBeNull()
+  })
+})

@@ -3,6 +3,7 @@ import { useActivity } from '../hooks/useActivity'
 import { useKeepAwake } from '../hooks/useKeepAwake'
 import { usePlaybackReporter } from '../lyrics/usePlaybackReporter'
 import type { QueueItem } from '../queue/queue'
+import { CornerQr } from './ConnectPhone'
 import { LyricsView } from './LyricsView'
 
 /** Vídeo que já é karaokê: toca como está (o celular só sabe o que está tocando). */
@@ -71,6 +72,8 @@ export function Preview({
         fullscreen ? 'h-screen w-screen' : 'rounded-lg border'
       } ${showControls ? '' : 'cursor-none'}`}
     >
+      {/* Em tela cheia, o QR Code fica sempre no canto para quem quiser escolher música. */}
+      {fullscreen && <CornerQr className="absolute top-[2vh] right-[2vh] z-20" />}
       {track.cover_url && !videoUrl && (
         <img src={track.cover_url} alt="" className="absolute inset-0 h-full w-full object-cover" />
       )}
