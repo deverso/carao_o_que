@@ -28,7 +28,11 @@ async def get_queue(services: ServicesDep) -> QueueResponse:
 @router.post("", response_model=QueueItem, status_code=status.HTTP_201_CREATED)
 async def add_to_queue(body: QueueAdd, services: ServicesDep) -> QueueItem:
     try:
-        video_id = services.queue.add(body.url)
+        # Perfil desconhecido (apagado, outro backend) não impede de pôr a música na fila.
+        pid = body.participant_id
+        if pid is not None and not services.participants.exists(pid):
+            pid = None
+        video_id = services.queue.add(body.url, pid)
     except InvalidYouTubeUrl as exc:
         raise HTTPException(422, str(exc)) from exc
     return services.queue.item(video_id)

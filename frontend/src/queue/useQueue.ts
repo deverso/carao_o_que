@@ -19,7 +19,7 @@ export interface QueueApi {
   /** Erro da última consulta (backend fora do ar); null quando está tudo certo. */
   error: string | null
   /** Enfileira e devolve o video_id. */
-  add: (url: string) => Promise<string>
+  add: (url: string, participantId?: string | null) => Promise<string>
   remove: (videoId: string) => void
   move: (videoId: string, delta: -1 | 1) => void
   retry: (videoId: string) => Promise<void>
@@ -69,9 +69,9 @@ export function useQueue(pollMs: number = POLL_INTERVAL_MS): QueueApi {
   )
 
   const add = useCallback(
-    async (url: string) => {
+    async (url: string, participantId?: string | null) => {
       // Erros (URL inválida, backend fora) sobem para o formulário mostrar.
-      const entry = await addToQueue(url)
+      const entry = await addToQueue(url, participantId)
       const item = fromEntry(entry)
       setItems((current) =>
         current.some((i) => i.videoId === item.videoId) ? current : [...current, item],

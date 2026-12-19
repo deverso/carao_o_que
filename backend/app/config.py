@@ -41,6 +41,13 @@ class Settings(BaseSettings):
     # IP/hostname do PC na LAN para o QR Code. Vazio = detecta automaticamente.
     lan_host: str | None = None
 
+    # Perfis de quem entra pelo celular (nome + foto). Vazio = `participants/` ao lado do cache.
+    participants_dir: Path | None = None
+
+    @property
+    def resolved_participants_dir(self) -> Path:
+        return self.participants_dir or self.cache_dir.parent / "participants"
+
 
 @lru_cache
 def get_settings() -> Settings:

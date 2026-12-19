@@ -27,6 +27,7 @@ class _Entry(BaseModel):
     video_id: str
     url: str
     added_at: float
+    participant_id: str | None = None
 
 
 class _Stored(BaseModel):
@@ -102,7 +103,7 @@ class QueueService:
                 return item
         raise QueueNotFound(video_id)
 
-    def add(self, url: str) -> str:
+    def add(self, url: str, participant_id: str | None = None) -> str:
         """Enfileira o processamento e põe no fim da fila. Repetida não duplica."""
         video_id = extract_video_id(url)  # InvalidYouTubeUrl sobe para a API
         self.jobs.submit(url)
@@ -110,7 +111,13 @@ class QueueService:
             try:
                 self._index(video_id)
             except QueueNotFound:
-                self._state.items.append(_Entry(video_id=video_id, url=url, added_at=time.time()))
+                entry = _Entry(
+                    video_id=video_id,
+                    url=url,
+                    added_at=time.time(),
+                    participant_id=participant_id,
+                )
+                self._state.items.append(entry)
                 self._changed()
         return video_id
 

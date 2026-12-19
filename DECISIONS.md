@@ -157,3 +157,15 @@ Registro de decisões relevantes. Mais recentes no fim.
     voz/instrumental da gravação original (vídeos usam a média das outras músicas, ou -2 dB).
     Um limitador na saída segura a soma. Os sliders viram ajuste fino em dB, salvo por música,
     e "Volume automático" desliga tudo isso.
+
+## 2026-12-19 — Perfil de quem entra pelo celular
+
+27. **Nome + selfie ao abrir o `/remote`.** Pedido uma vez e lembrado no aparelho
+    (`localStorage`, só o id e o nome); se o perfil sumiu do backend, pede de novo. A foto vem de
+    `<input type="file" accept="image/*" capture="user">`, porque o app abre por http na rede
+    local e o iPhone não libera `getUserMedia` fora de https. A imagem é reduzida no celular
+    (lado maior de 512 px, JPEG 0,85, uns 30–80 KB) e vai como data URL num JSON, sem depender
+    de `python-multipart`. O backend valida tipo e conteúdo (JPEG/PNG/WebP, máx. 2 MB) e guarda
+    em `data/participants/{id}/` (`profile.json` + `photo.*`), fora do cache de faixas e do Git.
+    Ids aleatórios de 12 hex. A música posta na fila pelo celular guarda o `participant_id`
+    (ignorado se o perfil não existe), pronto para mostrar quem canta e pontuar depois.

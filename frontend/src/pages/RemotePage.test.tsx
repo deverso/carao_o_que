@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SearchResult, TrackStatus } from '../api/types'
 import { FakeQueue, json, stubFetch } from '../test/api'
+import { ParticipantContext } from '../participant/context'
 import RemotePage from './RemotePage'
 
 function result(id: string, title: string, duration_s = 215): SearchResult {
@@ -156,6 +157,27 @@ describe('RemotePage — busca', () => {
 })
 
 describe('RemotePage — adicionar música', () => {
+  it('guarda na fila quem pediu a música (perfil deste celular)', async () => {
+    const fetchMock = stubBackend(() => json(found('evidências', [EVIDENCIAS])))
+    render(
+      <ParticipantContext.Provider
+        value={{ id: 'abcdefabcdef', name: 'Ana', created_at: 0, updated_at: 0, photo_url: null }}
+      >
+        <RemotePage debounceMs={0} pollMs={10} />
+      </ParticipantContext.Provider>,
+    )
+    type('evidências')
+    fireEvent.click(await screen.findByRole('button', { name: /Evidências.*Adicionar/ }))
+    await settle()
+    const addCall = fetchMock.mock.calls.find(
+      ([url, init]) => url === '/api/queue' && init?.method === 'POST',
+    )!
+    expect(JSON.parse(String(addCall[1]!.body))).toEqual({
+      url: `https://www.youtube.com/watch?v=${EVIDENCIAS.video_id}`,
+      participant_id: 'abcdefabcdef',
+    })
+  })
+
   it('põe a música na fila compartilhada e acompanha o preparo até ficar pronta', async () => {
     const queue = new FakeQueue()
     let status: TrackStatus | null = null

@@ -5,6 +5,7 @@ import { LyricsPicker } from '../components/LyricsPicker'
 import { NowPlayingLyrics } from '../components/NowPlayingLyrics'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { formatDuration } from '../lib/format'
+import { useParticipant } from '../participant/context'
 import { useQueue } from '../queue/useQueue'
 
 const MIN_QUERY_LENGTH = 2
@@ -55,6 +56,8 @@ const watchUrl = (videoId: string) => `https://www.youtube.com/watch?v=${videoId
 export default function RemotePage({ debounceMs = 350, pollMs = 1500 }: Props) {
   // A mesma fila do PC: o que entra aqui aparece lá, e vice-versa.
   const queue = useQueue(pollMs)
+  // Quem está usando este celular (fica guardado junto com a música na fila).
+  const participant = useParticipant()
   const [text, setText] = useState('')
   const typed = text.trim().replace(/\s+/g, ' ')
   const query = useDebouncedValue(typed, debounceMs)
@@ -105,7 +108,7 @@ export default function RemotePage({ debounceMs = 350, pollMs = 1500 }: Props) {
     setFailed((list) => list.filter((f) => f.result.video_id !== id))
     setSending((set) => new Set(set).add(id))
     queue
-      .add(watchUrl(id))
+      .add(watchUrl(id), participant?.id)
       .catch((error: unknown) => {
         const message = error instanceof Error ? error.message : String(error)
         setFailed((list) => [...list, { result, message }])

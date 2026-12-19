@@ -3,6 +3,7 @@ import type {
   Lyrics,
   LyricsOptions,
   NetworkInfo,
+  Participant,
   PlaybackReport,
   PlaybackState,
   QueueEntry,
@@ -104,11 +105,12 @@ export function getQueue(signal?: AbortSignal): Promise<QueueResponse> {
 }
 
 /** Põe no fim da fila (e começa o preparo). Repetida não duplica. */
-export function addToQueue(url: string): Promise<QueueEntry> {
+export function addToQueue(url: string, participantId?: string | null): Promise<QueueEntry> {
+  const body = participantId ? { url, participant_id: participantId } : { url }
   return request<QueueEntry>('/api/queue', {
     method: 'POST',
     headers: JSON_HEADERS,
-    body: JSON.stringify({ url }),
+    body: JSON.stringify(body),
   })
 }
 
@@ -149,6 +151,33 @@ export function reportPlayback(report: PlaybackReport): Promise<PlaybackState> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(report),
     keepalive: true, // chega mesmo se a aba estiver fechando
+  })
+}
+
+const participantPath = (id: string) => `/api/participants/${encodeURIComponent(id)}`
+
+/** Cria o perfil (nome + foto em data URL, já reduzida). */
+export function createParticipant(name: string, photo: string | null): Promise<Participant> {
+  return request<Participant>('/api/participants', {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ name, photo }),
+  })
+}
+
+export function getParticipant(id: string, signal?: AbortSignal): Promise<Participant> {
+  return request<Participant>(participantPath(id), { signal })
+}
+
+/** Troca nome e/ou foto; o que vier null fica como está. */
+export function updateParticipant(
+  id: string,
+  changes: { name?: string; photo?: string | null },
+): Promise<Participant> {
+  return request<Participant>(participantPath(id), {
+    method: 'PUT',
+    headers: JSON_HEADERS,
+    body: JSON.stringify(changes),
   })
 }
 
