@@ -96,3 +96,11 @@ Registro de decisões relevantes. Mais recentes no fim.
     QR com `qrcode.react`.
 20. **Adicionar música no celular = `POST /api/tracks/process`** + consulta de
     `/api/tracks/{id}/status` a cada 1,5 s até `ready`/`error`.
+
+## 2026-12-19 — Escolha da letra ao enfileirar
+
+21. **Lista de letras por música.** `GET /api/tracks/{id}/lyrics/options` lista os registros do
+    LRCLIB (busca por artista + título), ordenados: sincronizadas com duração a até 5 s do vídeo
+    ("Melhor escolha"), depois as demais sincronizadas, depois só texto, cada grupo pela
+    diferença de duração. `PUT /api/tracks/{id}/lyrics/lrclib/{lrclib_id}` troca a letra. A
+    escolha automática usa a mesma ordem. Ao adicionar uma música, a lista abre no item da fila.

@@ -1,5 +1,6 @@
 import type { JobStatus } from '../api/types'
 import type { QueueItem } from '../queue/queue'
+import { LyricsPicker } from './LyricsPicker'
 
 const STATUS_LABEL: Record<JobStatus, string> = {
   queued: 'Na fila',
@@ -24,6 +25,10 @@ interface Props {
   onRemove: (videoId: string) => void
   onMove: (videoId: string, delta: -1 | 1) => void
   onRetry: (videoId: string) => void
+  /** Item com a lista de letras aberta. */
+  lyricsOpenId?: string | null
+  onToggleLyrics?: (videoId: string) => void
+  onLyricsChosen?: (videoId: string) => void
 }
 
 function title(item: QueueItem): string {
@@ -35,7 +40,17 @@ function subtitle(item: QueueItem): string | null {
   return meta?.artist ?? meta?.channel ?? null
 }
 
-export function QueueList({ items, selectedId, onSelect, onRemove, onMove, onRetry }: Props) {
+export function QueueList({
+  items,
+  selectedId,
+  onSelect,
+  onRemove,
+  onMove,
+  onRetry,
+  lyricsOpenId = null,
+  onToggleLyrics,
+  onLyricsChosen,
+}: Props) {
   if (items.length === 0) {
     return <p className="text-sm text-neutral-500">A fila está vazia. Busque uma música acima.</p>
   }
@@ -78,6 +93,16 @@ export function QueueList({ items, selectedId, onSelect, onRemove, onMove, onRet
                     Ouvir
                   </button>
                 )}
+                {onToggleLyrics && status !== 'error' && (
+                  <button
+                    type="button"
+                    aria-expanded={lyricsOpenId === item.videoId}
+                    onClick={() => onToggleLyrics(item.videoId)}
+                    className="rounded px-2 py-1 text-neutral-300 hover:bg-neutral-800"
+                  >
+                    Letra
+                  </button>
+                )}
                 {status === 'error' && (
                   <button
                     type="button"
@@ -115,6 +140,15 @@ export function QueueList({ items, selectedId, onSelect, onRemove, onMove, onRet
                 </button>
               </div>
             </div>
+            {lyricsOpenId === item.videoId && (
+              <div className="mt-2 pl-8">
+                <LyricsPicker
+                  videoId={item.videoId}
+                  ready={Boolean(item.track?.metadata)}
+                  onChosen={() => onLyricsChosen?.(item.videoId)}
+                />
+              </div>
+            )}
             {status === 'error' && item.track?.error && (
               <p className="mt-2 line-clamp-3 text-xs text-red-300">{item.track.error}</p>
             )}

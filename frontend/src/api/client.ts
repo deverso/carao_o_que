@@ -1,4 +1,11 @@
-import type { HealthResponse, Lyrics, NetworkInfo, SearchResponse, TrackStatus } from './types'
+import type {
+  HealthResponse,
+  Lyrics,
+  LyricsOptions,
+  NetworkInfo,
+  SearchResponse,
+  TrackStatus,
+} from './types'
 
 export class ApiError extends Error {
   readonly status: number
@@ -67,5 +74,17 @@ export function saveLyrics(
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ content, format }),
+  })
+}
+
+export function getLyricsOptions(videoId: string, signal?: AbortSignal): Promise<LyricsOptions> {
+  return request<LyricsOptions>(`/api/tracks/${encodeURIComponent(videoId)}/lyrics/options`, {
+    signal,
+  })
+}
+
+export function chooseLyrics(videoId: string, lrclibId: number): Promise<Lyrics> {
+  return request<Lyrics>(`/api/tracks/${encodeURIComponent(videoId)}/lyrics/lrclib/${lrclibId}`, {
+    method: 'PUT',
   })
 }

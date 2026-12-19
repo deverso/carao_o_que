@@ -10,6 +10,15 @@ export default function App() {
   const queue = useQueue()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const selected = queue.items.find((item) => item.videoId === selectedId) ?? null
+  // Lista de letras aberta (abre sozinha ao adicionar uma música).
+  const [lyricsOpenId, setLyricsOpenId] = useState<string | null>(null)
+  // Muda quando a letra é trocada, para o player recarregar a letra.
+  const [lyricsRevision, setLyricsRevision] = useState(0)
+
+  async function add(url: string) {
+    const videoId = await queue.add(url)
+    setLyricsOpenId(videoId)
+  }
 
   function remove(videoId: string) {
     if (videoId === selectedId) setSelectedId(null)
@@ -20,8 +29,8 @@ export default function App() {
     <main className="mx-auto flex min-h-screen max-w-2xl flex-col gap-6 p-6">
       <h1 className="text-3xl font-bold text-pink-400">Cara O Quê?</h1>
       <HealthPanel />
-      <AddTrackForm onAdd={queue.add} />
-      {selected && <Preview item={selected} />}
+      <AddTrackForm onAdd={add} />
+      {selected && <Preview item={selected} lyricsRevision={lyricsRevision} />}
       <section className="flex flex-col gap-2">
         <h2 className="text-lg font-semibold">Fila ({queue.items.length})</h2>
         <QueueList
@@ -31,6 +40,9 @@ export default function App() {
           onRemove={remove}
           onMove={queue.move}
           onRetry={(id) => void queue.retry(id).catch(console.error)}
+          lyricsOpenId={lyricsOpenId}
+          onToggleLyrics={(id) => setLyricsOpenId((open) => (open === id ? null : id))}
+          onLyricsChosen={() => setLyricsRevision((r) => r + 1)}
         />
       </section>
       <ConnectPhone />

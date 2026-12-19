@@ -104,6 +104,11 @@ describe('App', () => {
 
     const list = await screen.findByRole('list', { name: 'Fila de músicas' })
     expect(await within(list).findByText(/Na fila/)).toBeInTheDocument()
+    // A lista de letras abre sozinha para a música recém-adicionada.
+    expect(within(list).getByRole('button', { name: 'Letra' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
 
     await act(() => vi.advanceTimersByTimeAsync(2100))
     expect(await within(list).findByText(/Baixando 42%/)).toBeInTheDocument()
