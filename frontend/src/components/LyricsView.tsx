@@ -2,11 +2,10 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import { getLyrics } from '../api/client'
 import type { Lyrics } from '../api/types'
 import { loadOffset, saveOffset } from '../lyrics/sync'
-import { useActiveLine } from '../lyrics/useActiveLine'
 import { usePlaybackReporter } from '../lyrics/usePlaybackReporter'
 import { LyricsEditor } from './LyricsEditor'
 import { LyricsLines } from './LyricsLines'
-import { LyricsWindow } from './LyricsWindow'
+import { LyricsStage } from './LyricsStage'
 
 type Load =
   { kind: 'loading' } | { kind: 'ok'; lyrics: Lyrics } | { kind: 'error'; message: string }
@@ -84,17 +83,10 @@ export function LyricsView({
   }, [aligning, load, videoId])
 
   const lyrics = load.kind === 'ok' ? load.lyrics : null
-  const lines = lyrics?.lines ?? []
   const synced = lyrics?.synced ?? false
   const autoOffsetMs = lyrics?.auto_offset_ms ?? 0
   // O ajuste manual (− / +) soma por cima do offset automático.
   const totalOffsetMs = autoOffsetMs + offsetMs
-  const { line: active, word: activeWord } = useActiveLine(
-    audioRef,
-    lines,
-    totalOffsetMs,
-    synced && !editing,
-  )
 
   // O celular mostra a letra no mesmo ponto (modo "Ver letra atual").
   usePlaybackReporter(audioRef, videoId, totalOffsetMs)
@@ -223,10 +215,10 @@ export function LyricsView({
       ) : (
         <div className={fullscreen ? 'flex flex-1 flex-col justify-end pb-[10vh]' : ''}>
           {synced ? (
-            <LyricsWindow
+            <LyricsStage
+              audioRef={audioRef}
               lines={current.lines}
-              active={active}
-              activeWord={activeWord}
+              offsetMs={totalOffsetMs}
               fullscreen={fullscreen}
               onLineClick={(line) => seekTo(line.time_ms)}
             />
