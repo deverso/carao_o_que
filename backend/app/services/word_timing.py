@@ -98,3 +98,38 @@ def line_words(
     if not intervals:
         intervals = [(start_ms, min(end_ms, start_ms + max(sung_ms, MIN_LINE_MS)))]
     return _spread(words, intervals)
+
+
+# Silêncio na voz, dentro da palavra, a partir do qual o fim dela é cortado. Notas longas
+# sustentadas continuam com voz e não são afetadas; só o trecho mudo depois da voz sai.
+TRAIL_SILENCE_MS = 400
+# Folga depois do ponto em que a voz caiu (a energia some um pouco antes do fim do som).
+TRAIL_TAIL_MS = 80
+MIN_WORD_MS = 120
+
+
+def trim_trailing_silence(
+    words: list[TimedWord], segments: list[Segment] | None, offset_ms: int = 0
+) -> list[TimedWord]:
+    """Corta o fim de palavras que avançam sobre silêncio da faixa de voz.
+
+    Acontece sobretudo na última palavra da linha: o alinhamento (ou a estimativa) estende a
+    palavra até o instrumental, e o destaque ficava se arrastando nela. Não há teto fixo de
+    duração: uma palavra arrastada de propósito tem voz o tempo todo e fica intacta.
+    `offset_ms` converte LRC -> áudio (áudio = LRC − offset), como no resto do player.
+    """
+    if not segments or not words:
+        return words
+    result = []
+    for w in words:
+        start = w.start_ms - offset_ms
+        end = w.end_ms - offset_ms
+        overlapping = [b for a, b in segments if a < end and b > start]
+        if overlapping:
+            voiced_end = max(overlapping)
+            if end - voiced_end >= TRAIL_SILENCE_MS:
+                new_end = max(voiced_end + TRAIL_TAIL_MS, start + MIN_WORD_MS)
+                if new_end < end:
+                    w = TimedWord(w.text, w.start_ms, new_end + offset_ms)
+        result.append(w)
+    return result

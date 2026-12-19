@@ -7,12 +7,19 @@ export interface TimedWord {
 }
 
 /**
- * Tempo de cada palavra da linha. Com o alinhamento palavra por palavra usa os tempos reais;
+ * Tempo de cada palavra da linha, até `end` (o fim da linha). Com o alinhamento palavra por
+ * palavra usa os tempos reais;
  * sem ele, divide a linha (do começo até `end`) pelas palavras, proporcional ao tamanho.
  */
 export function timedWords(line: LyricLine, end: number): TimedWord[] {
   if (line.words?.length) {
-    return line.words.map((w) => ({ text: w.text, start: w.start_ms, end: w.end_ms }))
+    // Linhas independentes: nada da linha passa do fim dela (o começo da próxima). Se a última
+    // palavra ainda estiver pintando quando a próxima linha começa, ela completa na hora.
+    return line.words.map((w) => ({
+      text: w.text,
+      start: Math.min(w.start_ms, end),
+      end: Math.min(w.end_ms, end),
+    }))
   }
   const texts = line.text.split(/\s+/).filter(Boolean)
   const start = line.time_ms ?? 0

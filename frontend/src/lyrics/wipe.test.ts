@@ -17,6 +17,18 @@ describe('wipe', () => {
     ])
   })
 
+  it('a linha termina quando a próxima começa, mesmo se a última palavra passar', () => {
+    const line = {
+      time_ms: 1000,
+      text: 'a b',
+      words: [
+        { text: 'a', start_ms: 1000, end_ms: 1500 },
+        { text: 'b', start_ms: 1500, end_ms: 4000 },
+      ],
+    }
+    expect(timedWords(line, 3000).at(-1)).toEqual({ text: 'b', start: 1500, end: 3000 })
+  })
+
   it('sem alinhamento, divide a linha pelo tamanho das palavras', () => {
     expect(timedWords({ time_ms: 0, text: 'ab abcd  ab' }, 800)).toEqual([
       { text: 'ab', start: 0, end: 200 },

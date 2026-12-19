@@ -43,3 +43,33 @@ def test_too_little_voice_falls_back_to_estimate():
 
 def test_empty_line_has_no_words():
     assert line_words("   ", 0, 1000, None) == []
+
+
+def test_trim_cuts_word_tail_running_into_silence():
+    from app.services.word_timing import TimedWord, trim_trailing_silence
+
+    # Voz até 2,0 s; a última palavra foi esticada até 4,0 s (instrumental).
+    words = [TimedWord("a", 1000, 1500), TimedWord("b", 1500, 4000)]
+    trimmed = trim_trailing_silence(words, [(900, 2000)])
+    assert trimmed[0] == words[0]
+    assert trimmed[1] == TimedWord("b", 1500, 2080)
+
+
+def test_trim_keeps_long_sustained_note():
+    from app.services.word_timing import TimedWord, trim_trailing_silence
+
+    # Palavra curta arrastada por 3 s, com voz o tempo todo: fica intacta.
+    words = [TimedWord("amor", 1000, 4000)]
+    assert trim_trailing_silence(words, [(950, 4100)]) == words
+
+
+def test_trim_ignores_short_breath_and_respects_offset():
+    from app.services.word_timing import TimedWord, trim_trailing_silence
+
+    # Silêncio de 300 ms no fim (menor que o mínimo): não corta.
+    assert trim_trailing_silence([TimedWord("x", 0, 1300)], [(0, 1000)]) == [
+        TimedWord("x", 0, 1300)
+    ]
+    # Em escala de LRC com offset +500: áudio = LRC − 500.
+    out = trim_trailing_silence([TimedWord("y", 1500, 4500)], [(1000, 2000)], offset_ms=500)
+    assert out == [TimedWord("y", 1500, 2580)]

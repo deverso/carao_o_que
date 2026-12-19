@@ -24,7 +24,7 @@ from app.models import (
 from app.services.cache import LYRICS_FILE, MANUAL_LYRICS_FILE, TrackCache
 from app.services.vocal_activity import VocalActivityService, estimate_offset
 from app.services.word_alignment import LineSpec, WordAlignmentService, lyrics_key
-from app.services.word_timing import TimedWord, line_words
+from app.services.word_timing import TimedWord, line_words, trim_trailing_silence
 
 log = logging.getLogger(__name__)
 
@@ -230,6 +230,8 @@ class LyricsService:
                 time_ms = max(words[0].start_ms - 300, previous_time + 1, 0)
             else:
                 words = line_words(spec.text, spec.start_ms, spec.next_start_ms, segments, offset)
+            # Fim da palavra que avança sobre o instrumental sai (o destaque não se arrasta).
+            words = trim_trailing_silence(words, segments, offset)
             previous_time = time_ms or 0
             lines[i] = line.model_copy(
                 update={
@@ -262,6 +264,7 @@ class LyricsService:
                 return lyrics.model_copy(update={"word_timing": "aligning"})
             return lyrics
 
+        segments = self.vocals.segments(lyrics.video_id)
         lines = []
         previous = 0
         for i, line in enumerate(lyrics.lines):
@@ -274,6 +277,7 @@ class LyricsService:
                 time_ms = previous
                 following = next((w[0].start_ms for w in aligned[i + 1 :] if w), None)
                 timed = line_words(line.text, time_ms, following, None)
+            timed = trim_trailing_silence(timed, segments)
             previous = time_ms
             lines.append(
                 line.model_copy(
