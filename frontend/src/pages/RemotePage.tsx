@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react'
-import { ApiError, getTrackStatus, processTrack, searchTracks } from '../api/client'
+import { searchTracks } from '../api/client'
 import type { SearchResult, TrackStatus } from '../api/types'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { formatDuration } from '../lib/format'
+import { useQueue } from '../queue/useQueue'
 
 const MIN_QUERY_LENGTH = 2
 
 interface Props {
   /** Espera após a última tecla antes de buscar. Os testes passam 0. */
   debounceMs?: number
-  /** Intervalo de consulta do andamento das músicas adicionadas. */
+  /** Intervalo de consulta da fila (músicas novas e andamento do preparo). */
   pollMs?: number
 }
 
@@ -19,43 +20,35 @@ interface SearchOutcome {
   error: string | null
 }
 
-interface AddedTrack {
+/** Música que não entrou na fila (o servidor recusou ou estava fora do ar). */
+interface FailedAdd {
   result: SearchResult
-  status: TrackStatus | null
-  error: string | null
+  message: string
 }
 
-const FINISHED = new Set(['ready', 'error'])
-
-function statusLabel(track: AddedTrack): string {
-  if (track.error) return track.error
-  const status = track.status
-  if (!status) return 'Enviando…'
-  switch (status.status) {
+function statusLabel(track: TrackStatus | null): string {
+  if (!track) return 'Enviando…'
+  switch (track.status) {
     case 'queued':
       return 'Na fila de preparo'
     case 'downloading':
-      return status.progress === null
+      return track.progress === null
         ? 'Baixando o áudio…'
-        : `Baixando o áudio… ${Math.round(status.progress * 100)}%`
+        : `Baixando o áudio… ${Math.round(track.progress * 100)}%`
     case 'separating':
       return 'Separando os vocais… (pode levar alguns minutos)'
     case 'ready':
       return 'Pronta para cantar ✓'
     case 'error':
-      return status.error ?? 'Algo deu errado ao preparar a música'
+      return track.error ?? 'Algo deu errado ao preparar a música'
   }
 }
 
-function isFailed(track: AddedTrack): boolean {
-  return track.error !== null || track.status?.status === 'error'
-}
-
-function isActive(track: AddedTrack): boolean {
-  return track.error === null && track.status !== null && !FINISHED.has(track.status.status)
-}
+const watchUrl = (videoId: string) => `https://www.youtube.com/watch?v=${videoId}`
 
 export default function RemotePage({ debounceMs = 350, pollMs = 1500 }: Props) {
+  // A mesma fila do PC: o que entra aqui aparece lá, e vice-versa.
+  const queue = useQueue(pollMs)
   const [text, setText] = useState('')
   const typed = text.trim().replace(/\s+/g, ' ')
   const query = useDebouncedValue(typed, debounceMs)
@@ -64,7 +57,10 @@ export default function RemotePage({ debounceMs = 350, pollMs = 1500 }: Props) {
 
   const [outcome, setOutcome] = useState<SearchOutcome | null>(null)
   const [retry, setRetry] = useState(0)
-  const [added, setAdded] = useState<AddedTrack[]>([])
+  const [sending, setSending] = useState<Set<string>>(() => new Set())
+  const [failed, setFailed] = useState<FailedAdd[]>([])
+  // Títulos vistos na busca, para mostrar algo enquanto o backend lê os metadados.
+  const [titles, setTitles] = useState<Record<string, string>>({})
 
   // Busca enquanto digita. `outcome` só é gravado quando a resposta chega; "buscando" é derivado
   // (consulta atual ainda sem resposta), e uma resposta velha nunca sobrescreve uma mais nova.
@@ -94,64 +90,27 @@ export default function RemotePage({ debounceMs = 350, pollMs = 1500 }: Props) {
   // Enquanto a nova busca não chega, mantém a lista anterior (como o Spotify).
   const shown = searchable && outcome && !outcome.error ? outcome.results : []
 
-  function patchTrack(videoId: string, patch: Partial<AddedTrack>) {
-    setAdded((tracks) =>
-      tracks.map((track) => (track.result.video_id === videoId ? { ...track, ...patch } : track)),
-    )
-  }
-
   function submit(result: SearchResult) {
-    setAdded((tracks) => {
-      const existing = tracks.find((track) => track.result.video_id === result.video_id)
-      if (existing && !isFailed(existing)) return tracks
-      const fresh: AddedTrack = { result, status: null, error: null }
-      return existing
-        ? tracks.map((track) => (track === existing ? fresh : track))
-        : [...tracks, fresh]
-    })
-    processTrack(`https://www.youtube.com/watch?v=${result.video_id}`)
-      .then((status) => patchTrack(result.video_id, { status, error: null }))
+    const id = result.video_id
+    setTitles((t) => ({ ...t, [id]: result.title }))
+    setFailed((list) => list.filter((f) => f.result.video_id !== id))
+    setSending((set) => new Set(set).add(id))
+    queue
+      .add(watchUrl(id))
       .catch((error: unknown) => {
         const message = error instanceof Error ? error.message : String(error)
-        patchTrack(result.video_id, { error: message })
+        setFailed((list) => [...list, { result, message }])
       })
-  }
-
-  // Acompanha o preparo (download + separação) das músicas adicionadas.
-  const activeIds = added
-    .filter(isActive)
-    .map((track) => track.result.video_id)
-    .join(',')
-  useEffect(() => {
-    if (!activeIds) return
-    const controller = new AbortController()
-    let timer: ReturnType<typeof setTimeout>
-
-    const tick = async () => {
-      await Promise.all(
-        activeIds.split(',').map(async (videoId) => {
-          try {
-            patchTrack(videoId, { status: await getTrackStatus(videoId, controller.signal) })
-          } catch (error) {
-            if (controller.signal.aborted) return
-            if (error instanceof ApiError && error.status === 404) {
-              patchTrack(videoId, { error: 'O servidor perdeu essa música. Adicione de novo.' })
-            }
-            // Falha de rede passageira: tenta de novo no próximo ciclo.
-          }
+      .finally(() =>
+        setSending((set) => {
+          const next = new Set(set)
+          next.delete(id)
+          return next
         }),
       )
-      if (!controller.signal.aborted) timer = setTimeout(tick, pollMs)
-    }
+  }
 
-    timer = setTimeout(tick, pollMs)
-    return () => {
-      controller.abort()
-      clearTimeout(timer)
-    }
-  }, [activeIds, pollMs])
-
-  const addedIds = new Set(added.filter((track) => !isFailed(track)).map((t) => t.result.video_id))
+  const queuedIds = new Set([...queue.items.map((item) => item.videoId), ...sending])
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col gap-4 p-4 pb-16">
@@ -230,7 +189,7 @@ export default function RemotePage({ debounceMs = 350, pollMs = 1500 }: Props) {
         {shown.length > 0 && (
           <ul className={`space-y-2 ${loading ? 'opacity-60' : ''}`}>
             {shown.map((result) => {
-              const done = addedIds.has(result.video_id)
+              const done = queuedIds.has(result.video_id)
               return (
                 <li key={result.video_id}>
                   <button
@@ -263,7 +222,7 @@ export default function RemotePage({ debounceMs = 350, pollMs = 1500 }: Props) {
                       )}
                     </span>
                     <span className="shrink-0 pr-1 text-sm font-semibold text-pink-300">
-                      {done ? 'Adicionada' : 'Adicionar'}
+                      {done ? 'Na fila' : 'Adicionar'}
                     </span>
                   </button>
                 </li>
@@ -273,30 +232,35 @@ export default function RemotePage({ debounceMs = 350, pollMs = 1500 }: Props) {
         )}
       </section>
 
-      {added.length > 0 && (
-        <section aria-label="Músicas adicionadas" aria-live="polite" className="space-y-2">
-          <h2 className="text-lg font-semibold">Suas músicas</h2>
-          <ul className="space-y-2">
-            {added.map((track) => {
-              const progress = track.status?.status === 'downloading' ? track.status.progress : null
+      {(queue.items.length > 0 || failed.length > 0) && (
+        <section aria-label="Fila de músicas" aria-live="polite" className="space-y-2">
+          <h2 className="text-lg font-semibold">Fila ({queue.items.length})</h2>
+          <ol className="space-y-2">
+            {queue.items.map((item, index) => {
+              const track = item.track
+              const progress = track?.status === 'downloading' ? track.progress : null
+              const failedPrep = track?.status === 'error'
               return (
                 <li
-                  key={track.result.video_id}
+                  key={item.videoId}
                   className="rounded-lg border border-neutral-800 bg-neutral-900 p-3"
                 >
-                  <p className="line-clamp-2 text-sm font-medium">{track.result.title}</p>
+                  <p className="line-clamp-2 text-sm font-medium">
+                    <span className="mr-2 text-neutral-500">{index + 1}.</span>
+                    {track?.metadata?.title ?? titles[item.videoId] ?? item.videoId}
+                  </p>
                   <p
                     className={`mt-1 text-xs ${
-                      isFailed(track)
+                      failedPrep
                         ? 'text-red-300'
-                        : track.status?.status === 'ready'
+                        : track?.status === 'ready'
                           ? 'text-emerald-400'
                           : 'text-neutral-400'
                     }`}
                   >
                     {statusLabel(track)}
                   </p>
-                  {progress !== null && (
+                  {progress != null && (
                     <div className="mt-2 h-1 overflow-hidden rounded bg-neutral-800">
                       <div
                         className="h-full bg-pink-400"
@@ -304,10 +268,10 @@ export default function RemotePage({ debounceMs = 350, pollMs = 1500 }: Props) {
                       />
                     </div>
                   )}
-                  {isFailed(track) && (
+                  {failedPrep && (
                     <button
                       type="button"
-                      onClick={() => submit(track.result)}
+                      onClick={() => void queue.retry(item.videoId).catch(console.error)}
                       className="mt-2 rounded-full border border-neutral-600 px-3 py-1 text-xs"
                     >
                       Tentar de novo
@@ -316,7 +280,23 @@ export default function RemotePage({ debounceMs = 350, pollMs = 1500 }: Props) {
                 </li>
               )
             })}
-          </ul>
+            {failed.map(({ result, message }) => (
+              <li
+                key={`falhou-${result.video_id}`}
+                className="rounded-lg border border-red-500/40 bg-red-950/40 p-3"
+              >
+                <p className="line-clamp-2 text-sm font-medium">{result.title}</p>
+                <p className="mt-1 text-xs text-red-300">{message}</p>
+                <button
+                  type="button"
+                  onClick={() => submit(result)}
+                  className="mt-2 rounded-full border border-neutral-600 px-3 py-1 text-xs"
+                >
+                  Tentar de novo
+                </button>
+              </li>
+            ))}
+          </ol>
         </section>
       )}
     </main>

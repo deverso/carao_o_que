@@ -42,6 +42,29 @@ class ProcessRequest(BaseModel):
     url: str = Field(min_length=1)
 
 
+class QueueItem(BaseModel):
+    video_id: str
+    # URL original, usada para reprocessar se o job se perder (backend reiniciado).
+    url: str
+    added_at: float
+    # Status atual do processamento; None se o backend ainda não conhece a faixa.
+    track: TrackStatus | None = None
+
+
+class QueueResponse(BaseModel):
+    # Cresce a cada mudança na fila (adicionar, remover, reordenar).
+    version: int
+    items: list[QueueItem]
+
+
+class QueueAdd(BaseModel):
+    url: str = Field(min_length=1)
+
+
+class QueueMove(BaseModel):
+    delta: int = Field(ge=-1, le=1)
+
+
 class SearchResult(BaseModel):
     video_id: str
     title: str

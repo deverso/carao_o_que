@@ -1,7 +1,7 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SearchResult, TrackStatus } from '../api/types'
-import { json, stubFetch } from '../test/api'
+import { FakeQueue, json, stubFetch } from '../test/api'
 import RemotePage from './RemotePage'
 
 function result(id: string, title: string, duration_s = 215): SearchResult {
@@ -55,6 +55,13 @@ async function settle(ms = 30) {
   })
 }
 
+type Handler = Parameters<typeof stubFetch>[0]
+
+/** Backend falso: as rotas da fila vão para `queue`, o resto para `handler`. */
+function stubBackend(handler: Handler, queue = new FakeQueue()) {
+  return stubFetch((url, init) => queue.handle(url, init) ?? handler(url, init))
+}
+
 function searchCalls(mock: ReturnType<typeof stubFetch>) {
   return mock.mock.calls.filter(([url]) => String(url).startsWith('/api/search'))
 }
@@ -63,7 +70,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('RemotePage — busca', () => {
   it('explica o que fazer e não busca com menos de 2 letras', async () => {
-    const fetchMock = stubFetch(() => json(found('', [])))
+    const fetchMock = stubBackend(() => json(found('', [])))
     renderPage()
 
     expect(screen.getByText(/Copie o nome da música no SoundCloud/)).toBeInTheDocument()
@@ -74,7 +81,7 @@ describe('RemotePage — busca', () => {
   })
 
   it('lista músicas parecidas com o que foi digitado', async () => {
-    const fetchMock = stubFetch(() => json(found('evidências', [EVIDENCIAS, ECOS])))
+    const fetchMock = stubBackend(() => json(found('evidências', [EVIDENCIAS, ECOS])))
     renderPage()
 
     type('  evidências ')
@@ -87,7 +94,7 @@ describe('RemotePage — busca', () => {
   })
 
   it('avisa quando nada é encontrado', async () => {
-    stubFetch(() => json(found('zzzz', [])))
+    stubBackend(() => json(found('zzzz', [])))
     renderPage()
 
     type('zzzz')
@@ -97,8 +104,8 @@ describe('RemotePage — busca', () => {
 
   it('mostra o erro da busca e permite tentar de novo', async () => {
     let calls = 0
-    stubFetch(() => {
-      calls += 1
+    stubBackend(() => {
+      calls += 1 // só a busca chega aqui; a fila vai para o FakeQueue
       return calls === 1
         ? json({ detail: 'não consegui buscar no YouTube' }, 502)
         : json(found('evidências', [EVIDENCIAS]))
@@ -115,7 +122,7 @@ describe('RemotePage — busca', () => {
 
   it('ignora a resposta de uma busca antiga que chega atrasada', async () => {
     let releaseOld: (response: Response) => void = () => {}
-    stubFetch((url) => {
+    stubBackend((url) => {
       if (url.endsWith('q=ev')) {
         return new Promise<Response>((resolve) => (releaseOld = resolve)) as unknown as Response
       }
@@ -136,7 +143,7 @@ describe('RemotePage — busca', () => {
   })
 
   it('limpa o texto pelo botão ✕', async () => {
-    stubFetch(() => json(found('evidências', [EVIDENCIAS])))
+    stubBackend(() => json(found('evidências', [EVIDENCIAS])))
     renderPage()
 
     type('evidências')
@@ -149,50 +156,66 @@ describe('RemotePage — busca', () => {
 })
 
 describe('RemotePage — adicionar música', () => {
-  it('envia a URL do YouTube e acompanha o preparo até ficar pronta', async () => {
-    let polls = 0
-    const fetchMock = stubFetch((url) => {
-      if (url.startsWith('/api/search')) return json(found('evidências', [EVIDENCIAS]))
-      if (url === '/api/tracks/process') {
-        return json(track(EVIDENCIAS.video_id, { status: 'queued' }), 202)
-      }
-      polls += 1
-      return json(
-        polls === 1
-          ? track(EVIDENCIAS.video_id, { status: 'downloading', progress: 0.5 })
-          : track(EVIDENCIAS.video_id, { status: 'ready', progress: 1 }),
-      )
-    })
+  it('põe a música na fila compartilhada e acompanha o preparo até ficar pronta', async () => {
+    const queue = new FakeQueue()
+    let status: TrackStatus | null = null
+    queue.track = () => status
+    const fetchMock = stubBackend(() => json(found('evidências', [EVIDENCIAS])), queue)
     renderPage()
 
     type('evidências')
+    status = track(EVIDENCIAS.video_id, { status: 'downloading', progress: 0.5 })
     fireEvent.click(await screen.findByRole('button', { name: /Evidências.*Adicionar/ }))
 
-    const processCall = fetchMock.mock.calls.find(([url]) => url === '/api/tracks/process')!
-    expect(processCall[1]).toMatchObject({ method: 'POST' })
-    expect(JSON.parse(String(processCall[1]!.body))).toEqual({
+    const addCall = fetchMock.mock.calls.find(
+      ([url, init]) => url === '/api/queue' && init?.method === 'POST',
+    )!
+    expect(JSON.parse(String(addCall[1]!.body))).toEqual({
       url: `https://www.youtube.com/watch?v=${EVIDENCIAS.video_id}`,
     })
 
-    expect(await screen.findByText('Baixando o áudio… 50%')).toBeInTheDocument()
-    expect(await screen.findByText('Pronta para cantar ✓')).toBeInTheDocument()
-    expect(fetchMock).toHaveBeenCalledWith(
-      `/api/tracks/${EVIDENCIAS.video_id}/status`,
-      expect.anything(),
-    )
-    // Já está na lista: não dá para adicionar duas vezes.
-    expect(screen.getByRole('button', { name: /Evidências.*Adicionada/ })).toBeDisabled()
+    const fila = await screen.findByRole('region', { name: 'Fila de músicas' })
+    expect(await within(fila).findByText('Baixando o áudio… 50%')).toBeInTheDocument()
+    expect(within(fila).getByText(EVIDENCIAS.title)).toBeInTheDocument()
+    status = track(EVIDENCIAS.video_id, { status: 'ready', progress: 1 })
+    expect(await within(fila).findByText('Pronta para cantar ✓')).toBeInTheDocument()
+    // Já está na fila: não dá para adicionar duas vezes.
+    expect(screen.getByRole('button', { name: /Evidências.*Na fila/ })).toBeDisabled()
+  })
+
+  it('mostra a fila do backend ao abrir (músicas do PC ou de outro celular)', async () => {
+    const queue = new FakeQueue()
+    queue.items = [{ video_id: 'ccccccccccc', url: 'u', added_at: 0, track: null }]
+    queue.track = (id) =>
+      track(id, {
+        status: 'ready',
+        metadata: {
+          video_id: id,
+          title: 'Música do PC',
+          artist: null,
+          track: null,
+          channel: null,
+          duration_s: 200,
+          source_url: '',
+        },
+      })
+    stubBackend(() => json(found('', [])), queue)
+    renderPage()
+
+    const fila = await screen.findByRole('region', { name: 'Fila de músicas' })
+    expect(await within(fila).findByText('Música do PC')).toBeInTheDocument()
+    expect(within(fila).getByText('Pronta para cantar ✓')).toBeInTheDocument()
   })
 
   it('mostra o erro do servidor e deixa tentar de novo', async () => {
+    const queue = new FakeQueue()
     let attempts = 0
-    stubFetch((url) => {
-      if (url.startsWith('/api/search')) return json(found('evidências', [EVIDENCIAS]))
+    queue.onAdd = () => {
       attempts += 1
-      return attempts === 1
-        ? json({ detail: 'vídeo longo demais' }, 422)
-        : json(track(EVIDENCIAS.video_id, { status: 'ready', progress: 1, cached: true }))
-    })
+      return attempts === 1 ? json({ detail: 'vídeo longo demais' }, 422) : null
+    }
+    queue.track = (id) => track(id, { status: 'ready', progress: 1, cached: true })
+    stubBackend(() => json(found('evidências', [EVIDENCIAS])), queue)
     renderPage()
 
     type('evidências')
@@ -201,19 +224,21 @@ describe('RemotePage — adicionar música', () => {
     expect(await screen.findByText('vídeo longo demais')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
     expect(await screen.findByText('Pronta para cantar ✓')).toBeInTheDocument()
+    expect(screen.queryByText('vídeo longo demais')).toBeNull()
   })
 
-  it('avisa quando o servidor perdeu a música durante o preparo', async () => {
-    stubFetch((url) => {
-      if (url.startsWith('/api/search')) return json(found('evidências', [EVIDENCIAS]))
-      if (url === '/api/tracks/process') return json(track(EVIDENCIAS.video_id, {}), 202)
-      return json({ detail: 'faixa não encontrada' }, 404)
-    })
+  it('deixa tentar de novo quando o preparo falha', async () => {
+    const queue = new FakeQueue()
+    queue.items = [{ video_id: EVIDENCIAS.video_id, url: 'u', added_at: 0, track: null }]
+    queue.track = (id) => track(id, { status: 'error', error: 'HTTP 403' })
+    const fetchMock = stubBackend(() => json(found('', [])), queue)
     renderPage()
 
-    type('evidências')
-    fireEvent.click(await screen.findByRole('button', { name: /Evidências.*Adicionar/ }))
-
-    expect(await screen.findByText(/O servidor perdeu essa música/)).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Tentar de novo' }))
+    await settle()
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/queue/${EVIDENCIAS.video_id}/retry`,
+      expect.objectContaining({ method: 'POST' }),
+    )
   })
 })

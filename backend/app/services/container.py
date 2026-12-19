@@ -8,6 +8,7 @@ from app.config import Settings
 from app.services.cache import TrackCache
 from app.services.jobs import JobManager
 from app.services.lyrics import LrclibClient, LyricsService
+from app.services.queue import QUEUE_FILE, QueueService
 from app.services.search import SearchService, YouTubeSearcher, YtDlpSearcher
 from app.services.separator import DemucsSeparator, Separator
 from app.services.vocal_activity import VocalActivityService
@@ -22,6 +23,7 @@ class Services:
     jobs: JobManager
     lyrics: LyricsService
     search: SearchService
+    queue: QueueService
 
 
 def build_services(
@@ -44,4 +46,7 @@ def build_services(
     search = SearchService(
         cache, searcher or YtDlpSearcher(), max_duration_s=settings.max_duration_s
     )
-    return Services(settings=settings, cache=cache, jobs=jobs, lyrics=lyrics, search=search)
+    queue = QueueService(settings.cache_dir / QUEUE_FILE, jobs)
+    return Services(
+        settings=settings, cache=cache, jobs=jobs, lyrics=lyrics, search=search, queue=queue
+    )

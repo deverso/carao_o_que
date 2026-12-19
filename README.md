@@ -59,6 +59,11 @@ Checks: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`
 | --- | --- | --- |
 | GET | `/health` | Status da API, yt-dlp (com runtime JS), ffmpeg e GPU/CPU da separação |
 | POST | `/api/tracks/process` | `{"url": "..."}`. 202 se criou job, 200 se já estava em cache ou em andamento |
+| GET | `/api/queue` | Fila compartilhada (PC e celulares), com o status de cada música. Guardada em `data/cache/queue.json` |
+| POST | `/api/queue` | `{"url": "..."}`: põe no fim da fila e começa o preparo. Repetida não duplica |
+| DELETE | `/api/queue/{video_id}` | Tira da fila |
+| POST | `/api/queue/{video_id}/move` | `{"delta": -1 \| 1}`: sobe ou desce |
+| POST | `/api/queue/{video_id}/retry` | Tenta preparar de novo depois de um erro |
 | GET | `/api/search?q=...` | Busca pelo nome: músicas já processadas (cache) e resultados do YouTube. `q` vazio lista o cache |
 | GET | `/api/tracks/{video_id}/status` | `queued`, `downloading`, `separating`, `ready` ou `error` |
 | GET | `/api/tracks/{video_id}/audio` | `instrumental.wav` com suporte a `Range` (seek) |

@@ -122,3 +122,17 @@ export interface LyricsOptions {
 export interface NetworkInfo {
   lan_ip: string | null
 }
+
+/** Item da fila compartilhada (backend), igual em todos os aparelhos. */
+export interface QueueEntry {
+  video_id: string
+  url: string
+  added_at: number
+  track: TrackStatus | null
+}
+
+export interface QueueResponse {
+  /** Cresce a cada mudança na fila. */
+  version: number
+  items: QueueEntry[]
+}

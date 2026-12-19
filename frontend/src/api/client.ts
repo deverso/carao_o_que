@@ -3,6 +3,8 @@ import type {
   Lyrics,
   LyricsOptions,
   NetworkInfo,
+  QueueEntry,
+  QueueResponse,
   SearchResponse,
   TrackStatus,
 } from './types'
@@ -87,4 +89,37 @@ export function chooseLyrics(videoId: string, lrclibId: number): Promise<Lyrics>
   return request<Lyrics>(`/api/tracks/${encodeURIComponent(videoId)}/lyrics/lrclib/${lrclibId}`, {
     method: 'PUT',
   })
+}
+
+const JSON_HEADERS = { 'Content-Type': 'application/json' }
+const queuePath = (videoId: string) => `/api/queue/${encodeURIComponent(videoId)}`
+
+/** Fila compartilhada entre o PC e os celulares. */
+export function getQueue(signal?: AbortSignal): Promise<QueueResponse> {
+  return request<QueueResponse>('/api/queue', { signal })
+}
+
+/** Põe no fim da fila (e começa o preparo). Repetida não duplica. */
+export function addToQueue(url: string): Promise<QueueEntry> {
+  return request<QueueEntry>('/api/queue', {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ url }),
+  })
+}
+
+export function removeFromQueue(videoId: string): Promise<QueueResponse> {
+  return request<QueueResponse>(queuePath(videoId), { method: 'DELETE' })
+}
+
+export function moveInQueue(videoId: string, delta: -1 | 1): Promise<QueueResponse> {
+  return request<QueueResponse>(`${queuePath(videoId)}/move`, {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ delta }),
+  })
+}
+
+export function retryInQueue(videoId: string): Promise<QueueResponse> {
+  return request<QueueResponse>(`${queuePath(videoId)}/retry`, { method: 'POST' })
 }

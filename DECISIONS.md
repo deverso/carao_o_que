@@ -94,7 +94,7 @@ Registro de decisões relevantes. Mais recentes no fim.
     hostname e override `KARAOKE_LAN_HOST`. O frontend monta `protocolo://IP:porta/remote` com a
     porta de `window.location` (a do Vite, que já usa `host: true` e repassa `/api`) e desenha o
     QR com `qrcode.react`.
-20. **Adicionar música no celular = `POST /api/tracks/process`** + consulta de
+20. **(Substituída pela 22.) Adicionar música no celular = `POST /api/tracks/process`** + consulta de
     `/api/tracks/{id}/status` a cada 1,5 s até `ready`/`error`.
 
 ## 2026-12-19 — Escolha da letra ao enfileirar
@@ -104,3 +104,16 @@ Registro de decisões relevantes. Mais recentes no fim.
     ("Melhor escolha"), depois as demais sincronizadas, depois só texto, cada grupo pela
     diferença de duração. `PUT /api/tracks/{id}/lyrics/lrclib/{lrclib_id}` troca a letra. A
     escolha automática usa a mesma ordem. Ao adicionar uma música, a lista abre no item da fila.
+
+## 2026-12-19 — Fila compartilhada no backend
+
+22. **A fila saiu do localStorage e foi para o backend.** Cada navegador tinha a sua fila, então
+    o que era adicionado pelo celular não aparecia no PC e sumia ao recarregar. Agora
+    `/api/queue` guarda a fila em memória e em `data/cache/queue.json` (escrita atômica; arquivo
+    ilegível = fila vazia), e cada item vem com o status do preparo. PC e celulares consultam
+    `GET /api/queue` a cada 2 s (1,5 s no celular) e na volta para a aba; uma resposta antiga
+    nunca sobrescreve uma mais nova. Polling em vez de WebSocket por ser simples e já cobrir o
+    andamento do preparo; o WebSocket da Fase 3 pode substituir. Ao reiniciar o backend, uma
+    música da fila que não estava pronta é reenviada para o preparo. A fila antiga do
+    localStorage é levada para o backend uma vez e apagada.
+
