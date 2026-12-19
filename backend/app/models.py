@@ -51,6 +51,8 @@ class QueueItem(BaseModel):
     # URL original, usada para reprocessar se o job se perder (backend reiniciado).
     url: str
     added_at: float
+    # Quem pediu a música (perfil do celular); None se veio do PC.
+    participant_id: str | None = None
     # Status atual do processamento; None se o backend ainda não conhece a faixa.
     track: TrackStatus | None = None
 
@@ -63,10 +65,32 @@ class QueueResponse(BaseModel):
 
 class QueueAdd(BaseModel):
     url: str = Field(min_length=1)
+    # Quem pediu a música (perfil criado no celular). Opcional.
+    participant_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{12}$")
 
 
 class QueueMove(BaseModel):
     delta: int = Field(ge=-1, le=1)
+
+
+class Participant(BaseModel):
+    id: str
+    name: str
+    created_at: float
+    updated_at: float
+    # Foto (selfie) reduzida no celular; None se ainda não tem.
+    photo_url: str | None = None
+
+
+class ParticipantInput(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    # Imagem como data URL (data:image/jpeg;base64,...), já reduzida no celular.
+    photo: str | None = Field(default=None, max_length=4_000_000)
+
+
+class ParticipantUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=40)
+    photo: str | None = Field(default=None, max_length=4_000_000)
 
 
 class SearchResult(BaseModel):

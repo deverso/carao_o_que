@@ -8,6 +8,7 @@ from app.config import Settings
 from app.services.cache import TrackCache
 from app.services.jobs import JobManager
 from app.services.lyrics import LrclibClient, LyricsService
+from app.services.participants import ParticipantService
 from app.services.playback import PlaybackService
 from app.services.queue import QUEUE_FILE, QueueService
 from app.services.search import SearchService, YouTubeSearcher, YtDlpSearcher
@@ -25,6 +26,7 @@ class Services:
     lyrics: LyricsService
     search: SearchService
     queue: QueueService
+    participants: ParticipantService
     playback: PlaybackService
 
 
@@ -58,4 +60,5 @@ def build_services(
         search=search,
         queue=queue,
         playback=PlaybackService(),
+        participants=ParticipantService(settings.resolved_participants_dir),
     )

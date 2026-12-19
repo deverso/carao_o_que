@@ -136,6 +136,8 @@ export interface QueueEntry {
   video_id: string
   url: string
   added_at: number
+  /** Quem pediu a música pelo celular (perfil); ausente/null se veio do PC. */
+  participant_id?: string | null
   track: TrackStatus | null
 }
 
@@ -158,4 +160,13 @@ export interface PlaybackReport {
 export interface PlaybackState extends PlaybackReport {
   /** False quando o PC parou de mandar notícias. */
   live: boolean
+}
+
+/** Perfil de quem entrou pelo celular (nome + selfie). */
+export interface Participant {
+  id: string
+  name: string
+  created_at: number
+  updated_at: number
+  photo_url: string | null
 }

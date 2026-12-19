@@ -64,6 +64,10 @@ Checks: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`
 | DELETE | `/api/queue/{video_id}` | Tira da fila |
 | POST | `/api/queue/{video_id}/move` | `{"delta": -1 \| 1}`: sobe ou desce |
 | POST | `/api/queue/{video_id}/retry` | Tenta preparar de novo depois de um erro |
+| POST | `/api/participants` | `{"name": "...", "photo": "data:image/jpeg;base64,..."}`: perfil de quem entrou pelo celular. Guardado em `data/participants/{id}/` |
+| GET | `/api/participants` / `/api/participants/{id}` | Lista os perfis / um perfil |
+| PUT | `/api/participants/{id}` | Troca nome e/ou foto |
+| GET | `/api/participants/{id}/photo` | A selfie |
 | GET | `/api/search?q=...` | Busca pelo nome: músicas já processadas (cache) e resultados do YouTube. `q` vazio lista o cache |
 | GET | `/api/tracks/{video_id}/status` | `queued`, `downloading`, `separating`, `ready` ou `error` |
 | GET | `/api/tracks/{video_id}/audio` | `instrumental.wav` com suporte a `Range` (seek) |
@@ -102,4 +106,4 @@ se o QR Code sair com o IP errado (VPN, WSL, várias placas de rede), defina `KA
 
 Variáveis com prefixo `KARAOKE_` (ou `backend/.env`, veja `backend/.env.example`):
 `KARAOKE_CACHE_DIR`, `KARAOKE_DEMUCS_MODEL`, `KARAOKE_DEMUCS_DEVICE` (`auto|cuda|mps|cpu`),
-`KARAOKE_DEMUCS_TIMEOUT_S`, `KARAOKE_MAX_DURATION_S`, `KARAOKE_LRCLIB_BASE_URL`, `KARAOKE_LAN_HOST`.
+`KARAOKE_DEMUCS_TIMEOUT_S`, `KARAOKE_MAX_DURATION_S`, `KARAOKE_LRCLIB_BASE_URL`, `KARAOKE_LAN_HOST`, `KARAOKE_PARTICIPANTS_DIR`.
