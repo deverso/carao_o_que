@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { LyricLine } from '../api/types'
 
 /** Linha ativa com as palavras já cantadas pintadas, estilo karaokê. */
-function KaraokeLine({ words, activeWord }: { words: string[]; activeWord: number }) {
+export function KaraokeLine({ words, activeWord }: { words: string[]; activeWord: number }) {
   return (
     <>
       {words.map((word, i) => (

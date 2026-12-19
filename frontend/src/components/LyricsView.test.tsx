@@ -77,8 +77,10 @@ describe('LyricsView', () => {
     expect(activeText()).toBe('Terceira')
 
     // Clicar numa linha faz seek levando o offset em conta.
-    fireEvent.click(screen.getByText('Primeira'))
-    expect(audio.currentTime).toBe(0)
+    // Só aparecem a anterior, a atual e a próxima.
+    expect(screen.queryByText('Primeira')).toBeNull()
+    fireEvent.click(screen.getByText('Segunda'))
+    expect(audio.currentTime).toBe(1)
     expect(localStorage.getItem('karaoke.lyricsOffset.v1')).toContain('2000')
   })
 

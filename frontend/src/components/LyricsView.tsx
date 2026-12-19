@@ -6,6 +6,7 @@ import { useActiveLine } from '../lyrics/useActiveLine'
 import { usePlaybackReporter } from '../lyrics/usePlaybackReporter'
 import { LyricsEditor } from './LyricsEditor'
 import { LyricsLines } from './LyricsLines'
+import { LyricsWindow } from './LyricsWindow'
 
 type Load =
   { kind: 'loading' } | { kind: 'ok'; lyrics: Lyrics } | { kind: 'error'; message: string }
@@ -220,16 +221,26 @@ export function LyricsView({
           />
         </>
       ) : (
-        <LyricsLines
-          lines={current.lines}
-          synced={synced}
-          active={active}
-          activeWord={activeWord}
-          onLineClick={(line) => seekTo(line.time_ms)}
-          className={
-            fullscreen ? 'h-full py-[40vh] text-5xl leading-tight' : 'max-h-80 py-24 text-2xl'
-          }
-        />
+        <div className={fullscreen ? 'flex flex-1 flex-col justify-end pb-[10vh]' : ''}>
+          {synced ? (
+            <LyricsWindow
+              lines={current.lines}
+              active={active}
+              activeWord={activeWord}
+              fullscreen={fullscreen}
+              onLineClick={(line) => seekTo(line.time_ms)}
+            />
+          ) : (
+            // Sem tempos não há "linha atual": mostra a letra inteira para rolar.
+            <LyricsLines
+              lines={current.lines}
+              synced={false}
+              active={-1}
+              activeWord={-1}
+              className={fullscreen ? 'max-h-[60vh] text-[4.5vh]' : 'max-h-60'}
+            />
+          )}
+        </div>
       )}
     </div>
   )
