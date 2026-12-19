@@ -24,6 +24,10 @@ separation = [
 alignment = [
     "transformers>=4.45",
 ]
+# Retorno de voz nativo de baixa latência (WASAPI no Windows), ligado pela UI.
+voice = [
+    "sounddevice>=0.4.6",
+]
 dev = [
     "pytest>=8",
     "pytest-asyncio>=0.24",

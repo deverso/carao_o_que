@@ -76,7 +76,24 @@ export interface MicSettings {
   tune: boolean
   /** Quanto a afinação corrige, de 0 a 1 (0,4 = 40% da distância até a nota). */
   tuneStrength: number
+  /**
+   * Retorno de voz nativo: um processo do backend capta o mic e toca a voz no fone com
+   * buffer mínimo (WASAPI no Windows), em vez do navegador.
+   */
+  native: boolean
+  /** Nome do microfone no modo nativo; vazio = padrão do Windows. */
+  nativeInput: string
+  /** Nome do fone no modo nativo; vazio = padrão do Windows. */
+  nativeOutput: string
+  /** Microfone em modo exclusivo (menor atraso; outros programas não o abrem). */
+  nativeExclusiveInput: boolean
+  /** Fone em modo exclusivo: só se a música sair por outro aparelho. */
+  nativeExclusiveOutput: boolean
+  /** Tamanho do bloco de áudio nativo, em amostras (menor = menos atraso, mais CPU). */
+  nativeBlock: number
 }
+
+export const NATIVE_BLOCKS = [128, 256, 512] as const
 
 export const TUNE_STRENGTH_MIN = 0.1
 export const TUNE_STRENGTH_MAX = 0.8
@@ -89,6 +106,12 @@ export const DEFAULT_SETTINGS: MicSettings = {
   autoLevel: true,
   tune: true,
   tuneStrength: 0.4,
+  native: false,
+  nativeInput: '',
+  nativeOutput: '',
+  nativeExclusiveInput: true,
+  nativeExclusiveOutput: false,
+  nativeBlock: 256,
 }
 
 export const SETTINGS_KEY = 'cara-o-que:mic'
@@ -113,6 +136,20 @@ export function loadSettings(storage: Storage = localStorage): MicSettings {
       typeof raw.tuneStrength === 'number' && Number.isFinite(raw.tuneStrength)
         ? Math.min(TUNE_STRENGTH_MAX, Math.max(TUNE_STRENGTH_MIN, raw.tuneStrength))
         : d.tuneStrength,
+    native: typeof raw.native === 'boolean' ? raw.native : d.native,
+    nativeInput: typeof raw.nativeInput === 'string' ? raw.nativeInput : d.nativeInput,
+    nativeOutput: typeof raw.nativeOutput === 'string' ? raw.nativeOutput : d.nativeOutput,
+    nativeExclusiveInput:
+      typeof raw.nativeExclusiveInput === 'boolean'
+        ? raw.nativeExclusiveInput
+        : d.nativeExclusiveInput,
+    nativeExclusiveOutput:
+      typeof raw.nativeExclusiveOutput === 'boolean'
+        ? raw.nativeExclusiveOutput
+        : d.nativeExclusiveOutput,
+    nativeBlock: (NATIVE_BLOCKS as readonly unknown[]).includes(raw.nativeBlock)
+      ? (raw.nativeBlock as number)
+      : d.nativeBlock,
   }
 }
 

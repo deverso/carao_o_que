@@ -34,6 +34,7 @@ function control(patch: Partial<MicControl> = {}): MicControl {
     measureRoundTrip: () => Promise.resolve(null),
     setTuneReference: vi.fn(),
     tuneFailed: false,
+    native: { devices: null, status: null, latest: () => null, refreshDevices: vi.fn() },
     ...patch,
   }
 }
@@ -153,5 +154,87 @@ describe('MicControls', () => {
       />,
     )
     expect(screen.getByText(/afinação suave não funciona/)).toBeInTheDocument()
+  })
+
+  it('modo nativo: escolhe mic e fone do backend e mostra o atraso', () => {
+    const update = vi.fn()
+    const mic = control({
+      update,
+      settings: { ...DEFAULT_SETTINGS, enabled: true, native: true },
+      live: true,
+      native: {
+        devices: {
+          available: true,
+          reason: null,
+          hostapi: 'Windows WASAPI',
+          devices: [
+            {
+              name: 'Mic USB',
+              inputs: 2,
+              outputs: 0,
+              sample_rate: 48000,
+              default_input: true,
+              default_output: false,
+            },
+            {
+              name: 'Fone USB',
+              inputs: 0,
+              outputs: 2,
+              sample_rate: 48000,
+              default_input: false,
+              default_output: true,
+            },
+          ],
+        },
+        status: {
+          state: 'running',
+          error: null,
+          mode: 'WASAPI',
+          input: 'Mic USB',
+          output: 'Fone USB',
+          sample_rate: 48000,
+          exclusive_input: true,
+          exclusive_output: false,
+          note: null,
+          level_db: null,
+          latency: {
+            input_ms: 3,
+            block_ms: 5.3,
+            buffer_ms: 10.7,
+            tune_ms: 10.7,
+            output_ms: 4,
+            total_ms: 33.7,
+          },
+          underruns: 0,
+          load: 0.1,
+          reference: null,
+        },
+        latest: () => null,
+        refreshDevices: vi.fn(),
+      },
+    })
+    render(<MicControls mic={mic} levels={levels()} />)
+    expect(screen.getByLabelText('Modo nativo (baixa latência)')).toBeChecked()
+    fireEvent.change(screen.getByLabelText('Mic'), { target: { value: 'Mic USB' } })
+    expect(update).toHaveBeenCalledWith({ nativeInput: 'Mic USB' })
+    fireEvent.change(screen.getByLabelText('Fone'), { target: { value: 'Fone USB' } })
+    expect(update).toHaveBeenCalledWith({ nativeOutput: 'Fone USB' })
+    expect(screen.getByText(/Voz nativa ao vivo \(WASAPI, mic exclusivo\)/)).toBeInTheDocument()
+    expect(screen.getByText(/33,7 ms/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Aparelho')).toBeNull() // o mic do navegador fica de fora
+  })
+
+  it('modo nativo sem sounddevice explica o que instalar', () => {
+    const mic = control({
+      settings: { ...DEFAULT_SETTINGS, native: true },
+      native: {
+        devices: { available: false, reason: 'Falta instalar', hostapi: null, devices: [] },
+        status: null,
+        latest: () => null,
+        refreshDevices: vi.fn(),
+      },
+    })
+    render(<MicControls mic={mic} levels={levels()} />)
+    expect(screen.getByRole('alert')).toHaveTextContent('Modo nativo indisponível: Falta instalar')
   })
 })

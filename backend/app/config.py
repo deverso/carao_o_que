@@ -44,6 +44,9 @@ class Settings(BaseSettings):
     # Perfis de quem entra pelo celular (nome + foto). Vazio = `participants/` ao lado do cache.
     participants_dir: Path | None = None
 
+    # Retorno de voz nativo: True troca o áudio por um seno simulado (testes, PC sem placa).
+    voice_fake: bool = False
+
     @property
     def resolved_participants_dir(self) -> Path:
         return self.participants_dir or self.cache_dir.parent / "participants"

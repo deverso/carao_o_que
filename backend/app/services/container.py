@@ -17,6 +17,7 @@ from app.services.scores import SCORES_FILE, ScoreService
 from app.services.search import SearchService, YouTubeSearcher, YtDlpSearcher
 from app.services.separator import DemucsSeparator, Separator
 from app.services.vocal_activity import VocalActivityService
+from app.services.voice import VoiceService
 from app.services.word_alignment import WordAlignmentService
 from app.services.youtube import Downloader, YtDlpDownloader
 
@@ -34,6 +35,7 @@ class Services:
     scores: ScoreService
     playback: PlaybackService
     loudness: LoudnessService
+    voice: VoiceService
 
 
 def build_services(
@@ -63,6 +65,7 @@ def build_services(
     jobs.on_ready.append(melody.on_ready)  # melodia da voz original, para a pontuação
     queue = QueueService(settings.cache_dir / QUEUE_FILE, jobs)
     participants = ParticipantService(settings.resolved_participants_dir)
+    playback = PlaybackService()
     return Services(
         settings=settings,
         cache=cache,
@@ -70,9 +73,10 @@ def build_services(
         lyrics=lyrics,
         search=search,
         queue=queue,
-        playback=PlaybackService(),
+        playback=playback,
         loudness=loudness,
         participants=participants,
         melody=melody,
         scores=ScoreService(settings.cache_dir / SCORES_FILE, cache, participants),
+        voice=VoiceService(playback.current, melody.cached, fake=settings.voice_fake),
     )

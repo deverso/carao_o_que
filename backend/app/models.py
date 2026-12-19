@@ -294,3 +294,76 @@ class ScoreResult(BaseModel):
     # Posição de quem acabou de cantar no ranking.
     position: int
     ranking: list[RankingEntry]
+
+
+class VoiceDevice(BaseModel):
+    """Aparelho de som visto pelo retorno de voz nativo (WASAPI no Windows)."""
+
+    name: str
+    inputs: int
+    outputs: int
+    sample_rate: float
+    default_input: bool = False
+    default_output: bool = False
+
+
+class VoiceDevices(BaseModel):
+    available: bool
+    # Por que não dá para usar (ex.: sounddevice não instalado).
+    reason: str | None = None
+    hostapi: str | None = None
+    devices: list[VoiceDevice] = []
+
+
+class VoiceParams(BaseModel):
+    """Efeitos da voz no caminho nativo (os mesmos da UI do navegador)."""
+
+    preset: str = Field(default="light", pattern="^(off|light|studio|stage)$")
+    compressor: bool = True
+    # Alvo de loudness da voz nesta música; None = sem nível automático.
+    auto_target_db: float | None = None
+    trim_db: float = Field(default=0, ge=-24, le=24)
+    tune: bool = True
+    tune_strength: float = Field(default=0.4, ge=0, le=1)
+
+
+class VoiceStart(BaseModel):
+    input_device: str | None = None
+    output_device: str | None = None
+    # Microfone exclusivo: menor atraso; o navegador deixa de conseguir abrir esse mic.
+    exclusive_input: bool = True
+    # Fone exclusivo: só se a música sair por outro aparelho (senão ela some do fone).
+    exclusive_output: bool = False
+    block_size: int = Field(default=256, ge=64, le=1024)
+    params: VoiceParams = VoiceParams()
+
+
+class VoiceLatency(BaseModel):
+    input_ms: float
+    block_ms: float
+    buffer_ms: float
+    tune_ms: float
+    output_ms: float
+    total_ms: float
+
+
+class VoiceStatus(BaseModel):
+    # off | starting | running | error
+    state: str = "off"
+    error: str | None = None
+    mode: str | None = None
+    input: str | None = None
+    output: str | None = None
+    sample_rate: int | None = None
+    exclusive_input: bool = False
+    exclusive_output: bool = False
+    # Nota cantada (MIDI, antes da afinação) para a pontuação; None em silêncio.
+    note: float | None = None
+    level_db: float | None = None
+    latency: VoiceLatency | None = None
+    # Cortes por falta de amostras no fone (sobe se o buffer estiver pequeno demais).
+    underruns: int = 0
+    # Fração do tempo do bloco gasto no processamento (1 = no limite).
+    load: float = 0
+    # Nota da melodia original para onde a afinação está puxando agora.
+    reference: float | None = None
