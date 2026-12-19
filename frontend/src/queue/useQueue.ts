@@ -6,7 +6,8 @@ export const POLL_INTERVAL_MS = 2000
 
 export interface QueueApi {
   items: QueueItem[]
-  add: (url: string) => Promise<void>
+  /** Enfileira e devolve o video_id. */
+  add: (url: string) => Promise<string>
   remove: (videoId: string) => void
   move: (videoId: string, delta: -1 | 1) => void
   retry: (videoId: string) => Promise<void>
@@ -25,6 +26,7 @@ export function useQueue(): QueueApi {
     // Erros (URL inválida, backend fora) sobem para o formulário mostrar.
     const track = await processTrack(url)
     dispatch({ type: 'add', url, track })
+    return track.video_id
   }, [])
 
   const retry = useCallback(async (videoId: string) => {

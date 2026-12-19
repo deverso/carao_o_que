@@ -7,7 +7,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.responses import FileResponse
 
 from app.api.deps import get_services
-from app.models import Lyrics, LyricsUpdate, ProcessRequest, TrackMetadata, TrackStatus
+from app.models import (
+    Lyrics,
+    LyricsOptions,
+    LyricsUpdate,
+    ProcessRequest,
+    TrackMetadata,
+    TrackStatus,
+)
 from app.services.container import Services
 from app.services.youtube import InvalidYouTubeUrl
 
@@ -88,3 +95,20 @@ async def put_lyrics(video_id: str, body: LyricsUpdate, services: ServicesDep) -
 async def delete_lyrics(video_id: str, services: ServicesDep) -> None:
     """Remove a letra manual/em cache; o próximo GET volta a consultar o LRCLIB."""
     services.lyrics.clear_manual(_check_id(video_id))
+
+
+@router.get("/{video_id}/lyrics/options", response_model=LyricsOptions)
+async def lyrics_options(video_id: str, services: ServicesDep) -> LyricsOptions:
+    """Letras disponíveis no LRCLIB para escolher a versão certa."""
+    meta = _metadata(services, _check_id(video_id))
+    return await services.lyrics.options(video_id, meta)
+
+
+@router.put("/{video_id}/lyrics/lrclib/{lrclib_id}", response_model=Lyrics)
+async def choose_lrclib(video_id: str, lrclib_id: int, services: ServicesDep) -> Lyrics:
+    """Usa um registro específico do LRCLIB como letra da faixa."""
+    _metadata(services, _check_id(video_id))
+    lyrics = await services.lyrics.use_lrclib_record(video_id, lrclib_id)
+    if lyrics is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "registro não encontrado no LRCLIB")
+    return lyrics

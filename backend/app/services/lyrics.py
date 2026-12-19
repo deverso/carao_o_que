@@ -14,6 +14,8 @@ from app.lrc import ParsedLyrics, parse_lyrics
 from app.models import (
     LyricLine,
     Lyrics,
+    LyricsOption,
+    LyricsOptions,
     LyricsSource,
     LyricsSourceInfo,
     LyricWord,
@@ -68,6 +70,10 @@ def empty_lyrics(video_id: str) -> Lyrics:
     return Lyrics(video_id=video_id, source=LyricsSource.none, synced=False, lines=[])
 
 
+# Até quantos segundos de diferença para o vídeo uma letra conta como "Melhor escolha".
+BEST_DELTA_S = 5.0
+
+
 class LrclibClient:
     def __init__(self, settings: Settings, transport: httpx.AsyncBaseTransport | None = None):
         self.settings = settings
@@ -111,15 +117,16 @@ class LrclibClient:
 
     @staticmethod
     def rank(results: list[dict[str, Any]], duration_s: float | None) -> list[dict[str, Any]]:
-        """Melhores primeiro: sincronizada e com duração próxima (±10 s)."""
-        if duration_s:
+        """Melhores primeiro: sincronizada com duração batendo (±BEST_DELTA_S), depois
+        as demais sincronizadas, depois só texto; dentro de cada grupo, a mais próxima."""
 
-            def score(r: dict[str, Any]) -> tuple[int, float]:
-                delta = abs((r.get("duration") or 0) - duration_s)
-                return (0 if r.get("syncedLyrics") and delta <= 10 else 1, delta)
+        def score(r: dict[str, Any]) -> tuple[int, float]:
+            delta = abs((r.get("duration") or 0) - duration_s) if duration_s else 0.0
+            if r.get("syncedLyrics"):
+                return (0 if duration_s and delta <= BEST_DELTA_S else 1, delta)
+            return (2, delta)
 
-            return sorted(results, key=score)
-        return sorted(results, key=lambda r: 0 if r.get("syncedLyrics") else 1)
+        return sorted(results, key=score)
 
     async def find(
         self, artist: str | None, title: str, duration_s: float | None
@@ -130,6 +137,13 @@ class LrclibClient:
                 return exact
         ranked = self.rank(await self.search(artist, title), duration_s)
         return ranked[0] if ranked else None
+
+
+def preview(record: dict[str, Any]) -> str:
+    raw = record.get("plainLyrics") or record.get("syncedLyrics") or ""
+    lines = [ln for ln in raw.splitlines() if ln.strip()]
+    lines = [ln.split("]", 1)[-1].strip() if ln.startswith("[") else ln for ln in lines]
+    return " / ".join(lines[:3])
 
 
 def source_info(record: dict[str, Any]) -> LyricsSourceInfo:
@@ -312,6 +326,48 @@ class LyricsService:
         (base / MANUAL_LYRICS_FILE).write_text(content, encoding="utf-8")
         self.cache.write_json(video_id, LYRICS_FILE, lyrics.model_dump(mode="json"))
         return await self.with_auto_offset(lyrics)
+
+    async def options(self, video_id: str, meta: TrackMetadata) -> LyricsOptions:
+        """Letras disponíveis no LRCLIB, melhores primeiro, marcando a em uso."""
+        artist, title = guess_artist_title(meta)
+        query = f"{artist} {title}" if artist else title
+        current = self._load_cached(video_id)
+        selected_id = current.source_info.lrclib_id if current and current.source_info else None
+        try:
+            ranked = self.client.rank(await self.client.search(artist, title), meta.duration_s)
+        except httpx.HTTPError as exc:
+            return LyricsOptions(
+                video_id=video_id,
+                video_duration_s=meta.duration_s,
+                query=query,
+                options=[],
+                error=f"LRCLIB indisponível: {exc}",
+            )
+        options = []
+        seen: set[int] = set()
+        for record in ranked:
+            rid = record.get("id")
+            if rid in seen:
+                continue
+            seen.add(rid)
+            info = source_info(record)
+            delta = (
+                round(abs(info.duration_s - meta.duration_s), 1)
+                if info.duration_s and meta.duration_s
+                else None
+            )
+            options.append(
+                LyricsOption(
+                    **info.model_dump(),
+                    preview=preview(record),
+                    delta_s=delta,
+                    best=bool(info.synced and delta is not None and delta <= BEST_DELTA_S),
+                    selected=rid is not None and rid == selected_id,
+                )
+            )
+        return LyricsOptions(
+            video_id=video_id, video_duration_s=meta.duration_s, query=query, options=options
+        )
 
     async def use_lrclib_record(self, video_id: str, lrclib_id: int) -> Lyrics | None:
         """Troca a letra por um registro específico do LRCLIB (escolhido no debug)."""

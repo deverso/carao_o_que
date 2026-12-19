@@ -95,3 +95,26 @@ export interface HealthResponse {
   separation: SeparationStatus
   cache_dir: string
 }
+
+export interface LyricsOption {
+  lrclib_id: number | null
+  track_name: string | null
+  artist_name: string | null
+  album_name: string | null
+  duration_s: number | null
+  synced: boolean
+  preview: string | null
+  /** Diferença de duração para o vídeo, em segundos. */
+  delta_s: number | null
+  /** Sincronizada e com duração batendo com o vídeo. */
+  best: boolean
+  selected: boolean
+}
+
+export interface LyricsOptions {
+  video_id: string
+  video_duration_s: number | null
+  query: string
+  options: LyricsOption[]
+  error: string | null
+}

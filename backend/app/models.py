@@ -92,6 +92,21 @@ class LyricsSourceInfo(BaseModel):
     synced: bool = False
 
 
+class LyricsOption(LyricsSourceInfo):
+    preview: str | None = None  # primeiras linhas, para reconhecer a versão
+    delta_s: float | None = None  # diferença de duração para o vídeo
+    best: bool = False  # sincronizada e com duração batendo com o vídeo
+    selected: bool = False
+
+
+class LyricsOptions(BaseModel):
+    video_id: str
+    video_duration_s: float | None
+    query: str
+    options: list[LyricsOption]
+    error: str | None = None
+
+
 class Lyrics(BaseModel):
     video_id: str
     source: LyricsSource

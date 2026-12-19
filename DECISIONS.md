@@ -80,3 +80,11 @@ Registro de decisões relevantes. Mais recentes no fim.
     ainda aparece, com um aviso. No frontend, debounce de 350 ms, teclado (↑ ↓ Enter Esc) e,
     com o campo vazio e focado, a lista das músicas já processadas. Colar uma URL continua
     indo direto para a fila.
+
+## 2026-12-19 — Escolha da letra ao enfileirar
+
+16. **Lista de letras por música.** `GET /api/tracks/{id}/lyrics/options` lista os registros do
+    LRCLIB (busca por artista + título), ordenados: sincronizadas com duração a até 5 s do vídeo
+    ("Melhor escolha"), depois as demais sincronizadas, depois só texto, cada grupo pela
+    diferença de duração. `PUT /api/tracks/{id}/lyrics/lrclib/{lrclib_id}` troca a letra. A
+    escolha automática usa a mesma ordem. Ao adicionar uma música, a lista abre no item da fila.

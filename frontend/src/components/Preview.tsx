@@ -4,7 +4,13 @@ import type { QueueItem } from '../queue/queue'
 import { LyricsView } from './LyricsView'
 
 /** Player simples: instrumental, capa ao fundo e letra sincronizada. O player completo vem na Fase 2. */
-export function Preview({ item }: { item: QueueItem }) {
+export function Preview({
+  item,
+  lyricsRevision = 0,
+}: {
+  item: QueueItem
+  lyricsRevision?: number
+}) {
   const audioRef = useRef<HTMLAudioElement>(null)
   const [lyricsVersion, setLyricsVersion] = useState(0)
   const track = item.track
@@ -25,7 +31,7 @@ export function Preview({ item }: { item: QueueItem }) {
           className="w-full"
         />
         <LyricsView
-          key={`${item.videoId}-${lyricsVersion}`}
+          key={`${item.videoId}-${lyricsVersion}-${lyricsRevision}`}
           videoId={item.videoId}
           audioRef={audioRef}
         />
