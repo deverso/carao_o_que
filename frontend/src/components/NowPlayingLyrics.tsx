@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getLyrics, getPlayback } from '../api/client'
 import type { Lyrics, PlaybackState } from '../api/types'
+import { useKeepAwake } from '../hooks/useKeepAwake'
 import { useActiveLineAt } from '../lyrics/useActiveLine'
 import { LyricsLines } from './LyricsLines'
 
@@ -30,6 +31,8 @@ export function NowPlayingLyrics({ pollMs = 1000, titleFor, isVideo }: Props) {
   const [state, setState] = useState<PlaybackState | null>(null)
   const [error, setError] = useState<string | null>(null)
   const clock = useRef<Clock>({ positionS: 0, playing: false, at: 0 })
+  // Na tela da letra, o celular não apaga.
+  useKeepAwake(true)
 
   useEffect(() => {
     let stopped = false

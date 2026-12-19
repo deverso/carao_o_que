@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useActivity } from '../hooks/useActivity'
+import { useKeepAwake } from '../hooks/useKeepAwake'
 import { usePlaybackReporter } from '../lyrics/usePlaybackReporter'
 import type { QueueItem } from '../queue/queue'
 import { LyricsView } from './LyricsView'
@@ -44,6 +45,8 @@ export function Preview({
   // Mouse em cima da barra: não esconde enquanto a pessoa mexe nos controles.
   const [hovering, setHovering] = useState(false)
   const active = useActivity(fullscreen)
+  // Com o player aberto, o PC não entra em descanso de tela.
+  useKeepAwake(true)
   const showControls = !fullscreen || active || hovering
 
   useEffect(() => {
