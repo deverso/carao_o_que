@@ -1,10 +1,12 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
+import { LyricsDebug } from '../debug/LyricsDebug'
 import type { QueueItem } from '../queue/queue'
 import { LyricsView } from './LyricsView'
 
 /** Player simples: instrumental, capa ao fundo e letra sincronizada. O player completo vem na Fase 2. */
 export function Preview({ item }: { item: QueueItem }) {
   const audioRef = useRef<HTMLAudioElement>(null)
+  const [lyricsVersion, setLyricsVersion] = useState(0)
   const track = item.track
   if (!track?.audio_url) return null
   return (
@@ -22,7 +24,13 @@ export function Preview({ item }: { item: QueueItem }) {
           src={track.audio_url}
           className="w-full"
         />
-        <LyricsView key={item.videoId} videoId={item.videoId} audioRef={audioRef} />
+        <LyricsView
+          key={`${item.videoId}-${lyricsVersion}`}
+          videoId={item.videoId}
+          audioRef={audioRef}
+        />
+        {/* DEBUG TEMPORÁRIO */}
+        <LyricsDebug videoId={item.videoId} onChanged={() => setLyricsVersion((v) => v + 1)} />
       </div>
     </section>
   )

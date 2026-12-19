@@ -11,7 +11,14 @@ import httpx
 
 from app.config import Settings
 from app.lrc import ParsedLyrics, parse_lyrics
-from app.models import LyricLine, Lyrics, LyricsSource, LyricWord, TrackMetadata
+from app.models import (
+    LyricLine,
+    Lyrics,
+    LyricsSource,
+    LyricsSourceInfo,
+    LyricWord,
+    TrackMetadata,
+)
 from app.services.cache import LYRICS_FILE, MANUAL_LYRICS_FILE, TrackCache
 from app.services.vocal_activity import VocalActivityService, estimate_offset
 from app.services.word_alignment import LineSpec, WordAlignmentService, lyrics_key
@@ -74,38 +81,73 @@ class LrclibClient:
             transport=self.transport,
         )
 
-    async def find(
-        self, artist: str | None, title: str, duration_s: float | None
+    async def get_exact(
+        self, artist: str, title: str, duration_s: float | None
     ) -> dict[str, Any] | None:
-        async with self._client() as client:
-            if artist:
-                params: dict[str, Any] = {"artist_name": artist, "track_name": title}
-                if duration_s:
-                    params["duration"] = round(duration_s)
-                resp = await client.get("/api/get", params=params)
-                if resp.status_code == 200:
-                    return resp.json()
-                if resp.status_code != 404:
-                    resp.raise_for_status()
-
-            query = f"{artist} {title}" if artist else title
-            resp = await client.get("/api/search", params={"q": query})
-            resp.raise_for_status()
-            results: list[dict[str, Any]] = resp.json()
-
-        candidates = [r for r in results if r.get("syncedLyrics") or r.get("plainLyrics")]
-        if not candidates:
-            return None
+        params: dict[str, Any] = {"artist_name": artist, "track_name": title}
         if duration_s:
-            # Prefere letras sincronizadas e com duração próxima (±10 s).
+            params["duration"] = round(duration_s)
+        async with self._client() as client:
+            resp = await client.get("/api/get", params=params)
+        if resp.status_code == 404:
+            return None
+        resp.raise_for_status()
+        return resp.json()
+
+    async def get_by_id(self, lrclib_id: int) -> dict[str, Any] | None:
+        async with self._client() as client:
+            resp = await client.get(f"/api/get/{lrclib_id}")
+        if resp.status_code == 404:
+            return None
+        resp.raise_for_status()
+        return resp.json()
+
+    async def search(self, artist: str | None, title: str) -> list[dict[str, Any]]:
+        query = f"{artist} {title}" if artist else title
+        async with self._client() as client:
+            resp = await client.get("/api/search", params={"q": query})
+        resp.raise_for_status()
+        return [r for r in resp.json() if r.get("syncedLyrics") or r.get("plainLyrics")]
+
+    @staticmethod
+    def rank(results: list[dict[str, Any]], duration_s: float | None) -> list[dict[str, Any]]:
+        """Melhores primeiro: sincronizada e com duração próxima (±10 s)."""
+        if duration_s:
+
             def score(r: dict[str, Any]) -> tuple[int, float]:
                 delta = abs((r.get("duration") or 0) - duration_s)
                 return (0 if r.get("syncedLyrics") and delta <= 10 else 1, delta)
 
-            candidates.sort(key=score)
-        else:
-            candidates.sort(key=lambda r: 0 if r.get("syncedLyrics") else 1)
-        return candidates[0]
+            return sorted(results, key=score)
+        return sorted(results, key=lambda r: 0 if r.get("syncedLyrics") else 1)
+
+    async def find(
+        self, artist: str | None, title: str, duration_s: float | None
+    ) -> dict[str, Any] | None:
+        if artist:
+            exact = await self.get_exact(artist, title, duration_s)
+            if exact:
+                return exact
+        ranked = self.rank(await self.search(artist, title), duration_s)
+        return ranked[0] if ranked else None
+
+
+def source_info(record: dict[str, Any]) -> LyricsSourceInfo:
+    return LyricsSourceInfo(
+        lrclib_id=record.get("id"),
+        track_name=record.get("trackName"),
+        artist_name=record.get("artistName"),
+        album_name=record.get("albumName"),
+        duration_s=record.get("duration"),
+        synced=bool(record.get("syncedLyrics")),
+    )
+
+
+def lyrics_from_record(video_id: str, record: dict[str, Any]) -> Lyrics:
+    raw = record.get("syncedLyrics") or record.get("plainLyrics") or ""
+    parsed = parse_lyrics(raw, "lrc" if record.get("syncedLyrics") else "text")
+    lyrics = to_lyrics(video_id, LyricsSource.lrclib, parsed, raw)
+    return lyrics.model_copy(update={"source_info": source_info(record)})
 
 
 class LyricsService:
@@ -259,9 +301,7 @@ class LyricsService:
             log.info("LRCLIB: sem letra para %s", video_id)
             lyrics = empty_lyrics(video_id)
         else:
-            raw = found.get("syncedLyrics") or found.get("plainLyrics") or ""
-            parsed = parse_lyrics(raw, "lrc" if found.get("syncedLyrics") else "text")
-            lyrics = to_lyrics(video_id, LyricsSource.lrclib, parsed, raw)
+            lyrics = lyrics_from_record(video_id, found)
         self.cache.write_json(video_id, LYRICS_FILE, lyrics.model_dump(mode="json"))
         return lyrics
 
@@ -270,6 +310,16 @@ class LyricsService:
         lyrics = to_lyrics(video_id, LyricsSource.manual, parsed, content)
         base = self.cache.ensure_dir(video_id)
         (base / MANUAL_LYRICS_FILE).write_text(content, encoding="utf-8")
+        self.cache.write_json(video_id, LYRICS_FILE, lyrics.model_dump(mode="json"))
+        return await self.with_auto_offset(lyrics)
+
+    async def use_lrclib_record(self, video_id: str, lrclib_id: int) -> Lyrics | None:
+        """Troca a letra por um registro específico do LRCLIB (escolhido no debug)."""
+        record = await self.client.get_by_id(lrclib_id)
+        if record is None:
+            return None
+        lyrics = lyrics_from_record(video_id, record)
+        (self.cache.dir_for(video_id) / MANUAL_LYRICS_FILE).unlink(missing_ok=True)
         self.cache.write_json(video_id, LYRICS_FILE, lyrics.model_dump(mode="json"))
         return await self.with_auto_offset(lyrics)
 
