@@ -117,6 +117,7 @@ def estimate_offset(
     tolerance_ms: int = 400,
     min_lines: int = 3,
     min_confidence: float = 0.3,
+    anchor_lines: int = 10,
 ) -> OffsetEstimate | None:
     """Offset (convenção do player: positivo adianta a letra) que melhor alinha
     os inícios de linha do LRC com os inícios de trechos de voz.
@@ -124,7 +125,10 @@ def estimate_offset(
     Para cada deslocamento d, a linha com tempo t "deveria" começar em t − d no
     áudio; a pontuação soma quão perto cada uma cai de um início de voz.
     """
-    times = sorted(t for t in line_times_ms if t is not None)
+    # Só as primeiras linhas: o que mais importa é acertar a entrada da voz, e
+    # letras do LRCLIB muitas vezes são de outra versão (estúdio x ao vivo), que
+    # bate no começo mas deriva ou muda de estrutura depois.
+    times = sorted(t for t in line_times_ms if t is not None)[:anchor_lines]
     onsets = [start for start, _ in segments]
     if len(times) < min_lines or not onsets:
         return None

@@ -45,8 +45,9 @@ Registro de decisões relevantes. Mais recentes no fim.
 13. **Offset automático pela voz.** O Demucs passa a guardar `vocals.wav`. Em faixas antigas, a voz é
     estimada por `source − instrumental`. A atividade vocal é detectada por energia (RMS em
     janelas de 20 ms, limiar adaptativo) e guardada em `vocal_activity.json`. O offset é o
-    deslocamento (±20 s, passo de 20 ms) que melhor encaixa os inícios de linha do LRC nos
-    inícios de trechos de voz, tolerante a ad-libs e frases extras. Abaixo de 30% de encaixe, não
+    deslocamento (±20 s, passo de 20 ms) que melhor encaixa as 10 primeiras linhas do LRC nos
+    inícios de trechos de voz (só o começo, porque a letra do LRCLIB pode ser de outra versão,
+    como estúdio x ao vivo), tolerante a ad-libs e frases extras. Abaixo de 30% de encaixe, não
     sugere nada. O valor é calculado a cada GET/PUT de letra (barato depois do primeiro cálculo)
     e não é gravado no `lyrics.json`. No player, o ajuste manual (− / +) soma por cima.
     `numpy` virou dependência base.

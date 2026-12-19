@@ -67,6 +67,33 @@ def test_estimate_offset_ignores_intro_adlib_and_extra_onsets():
     assert est.offset_ms == 1000
 
 
+def test_live_version_with_long_intro_and_different_structure():
+    """Caso real: "Boate Azul (Ao Vivo)". Voz entra aos 30 s; o LRC (versão de 5:40,
+    o vídeo tem 3:19) começa em 14,25 s e diverge depois. Antes dava confiança 0,24."""
+    segments = [
+        (30000, 30660),
+        (31800, 32780),
+        (33600, 34840),
+        (37320, 38240),
+        (39200, 40700),
+        (41000, 41460),
+        (45040, 45780),
+        (46740, 47520),
+        (48520, 49160),
+        (52420, 53440),
+        (53980, 55280),
+        (55860, 56900),
+        (60060, 60920),
+        (61500, 62000),
+    ]
+    lrc = [14250, 16200, 21780, 23430, 29460, 31200, 36970, 40290, 44510, 47970, 52000]
+    lrc += [90_000 + 7000 * i for i in range(48)]  # resto da versão de estúdio, desalinhado
+    est = estimate_offset(lrc, segments)
+    assert est is not None
+    assert -16000 <= est.offset_ms <= -15400
+    assert est.confidence >= 0.7
+
+
 def test_estimate_offset_returns_none_when_unreliable():
     assert estimate_offset([1000, 2000], [(1000, 2000)]) is None  # poucas linhas
     assert estimate_offset([1000, 5000, 9000], []) is None
