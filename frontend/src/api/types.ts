@@ -234,6 +234,12 @@ export interface VoiceDevices {
   devices: VoiceDevice[]
 }
 
+/** Uma entrada do aparelho no modo nativo (interface de 2 canais: Mic 1 = esquerdo). */
+export interface VoiceInput {
+  on: boolean
+  gain_db: number
+}
+
 export interface VoiceParams {
   preset: 'off' | 'light' | 'studio' | 'stage'
   compressor: boolean
@@ -241,6 +247,8 @@ export interface VoiceParams {
   trim_db: number
   tune: boolean
   tune_strength: number
+  /** Entradas somadas na voz, na ordem dos canais (no máximo 2). */
+  inputs: VoiceInput[]
 }
 
 export interface VoiceStart {
@@ -270,6 +278,10 @@ export interface VoiceStatus {
   sample_rate: number | null
   exclusive_input: boolean
   exclusive_output: boolean
+  /** Quantas entradas o mic aberto tem (2 numa interface de 2 canais). */
+  input_channels: number | null
+  /** Nível de cada entrada em dBFS, antes do ganho (medidores de Mic 1 / Mic 2). */
+  input_levels_db: number[]
   note: number | null
   level_db: number | null
   latency: VoiceLatency | null

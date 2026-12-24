@@ -11,6 +11,8 @@ import type { MicSettings } from './settings'
 
 /** De quanto em quanto tempo lê a nota cantada e o estado do áudio nativo. */
 export const NATIVE_POLL_MS = 50
+/** Se o backend desligou a voz sozinho, religa no máximo uma vez nesse intervalo. */
+export const NATIVE_RESTART_MS = 3000
 
 export interface NativeVoice {
   /** Aparelhos que o backend consegue abrir (null enquanto carrega). */
@@ -30,6 +32,7 @@ function paramsFrom(settings: MicSettings, autoTarget: number | null, trimDb: nu
     trim_db: trimDb,
     tune: settings.tune,
     tune_strength: settings.tuneStrength,
+    inputs: settings.nativeInputs.map((i) => ({ on: i.on, gain_db: i.gainDb })),
   }
 }
 
@@ -40,7 +43,8 @@ const sameShape = (a: VoiceStatus | null, b: VoiceStatus | null) =>
   a?.input === b?.input &&
   a?.output === b?.output &&
   a?.exclusive_input === b?.exclusive_input &&
-  a?.exclusive_output === b?.exclusive_output
+  a?.exclusive_output === b?.exclusive_output &&
+  a?.input_channels === b?.input_channels
 
 /**
  * Retorno de voz nativo: o backend abre o mic e o fone direto (sem o navegador no caminho) e
@@ -90,29 +94,46 @@ export function useNativeVoice(
   useEffect(() => {
     if (!active) return
     let cancelled = false
-    publish({ ...(latestRef.current ?? ({} as VoiceStatus)), state: 'starting', error: null })
-    startVoice({
-      input_device: nativeInput || null,
-      output_device: nativeOutput || null,
-      exclusive_input: nativeExclusiveInput,
-      exclusive_output: nativeExclusiveOutput,
-      block_size: nativeBlock,
-      params: paramsRef.current,
-    })
-      .then((s) => {
-        if (!cancelled) publish(s)
+    let starting = false
+    let startedAt = 0
+    const start = () => {
+      starting = true
+      startedAt = Date.now()
+      publish({ ...(latestRef.current ?? ({} as VoiceStatus)), state: 'starting', error: null })
+      startVoice({
+        input_device: nativeInput || null,
+        output_device: nativeOutput || null,
+        exclusive_input: nativeExclusiveInput,
+        exclusive_output: nativeExclusiveOutput,
+        block_size: nativeBlock,
+        params: paramsRef.current,
       })
-      .catch((err: unknown) => {
-        if (!cancelled)
-          publish({
-            state: 'error',
-            error: err instanceof Error ? err.message : 'Não foi possível ligar o áudio nativo.',
-          } as VoiceStatus)
-      })
+        .then((s) => {
+          if (!cancelled) publish(s)
+        })
+        .catch((err: unknown) => {
+          if (!cancelled)
+            publish({
+              state: 'error',
+              error: err instanceof Error ? err.message : 'Não foi possível ligar o áudio nativo.',
+            } as VoiceStatus)
+        })
+        .finally(() => {
+          starting = false
+        })
+    }
+    start()
     const timer = setInterval(() => {
       void getVoiceStatus()
         .then((s) => {
-          if (!cancelled && s.state !== 'off') publish(s)
+          if (cancelled) return
+          if (s.state !== 'off') {
+            publish(s)
+            return
+          }
+          // O backend desligou a voz (página parada por muito tempo, backend reiniciado):
+          // com o microfone ainda ligado aqui, religa em vez de mostrar "ao vivo" sem som.
+          if (!starting && Date.now() - startedAt > NATIVE_RESTART_MS) start()
         })
         .catch(() => {})
     }, NATIVE_POLL_MS)

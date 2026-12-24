@@ -225,5 +225,25 @@ Registro de decisões relevantes. Mais recentes no fim.
     nível automático, afinação suave (mesmo algoritmo do AudioWorklet), reverb por convolução
     particionada e eco, em ~0,8 ms por bloco de 5 ms. O backend manda a nota da melodia a cada
     20 ms (posição informada pelo PC + `melody.json`); a UI lê nota, nível e latência a cada
-    50 ms, e a pontuação usa a nota antes da correção. Se a página parar de ler por 5 s (aba
-    fechada), a voz desliga. Com o modo nativo ligado, o navegador não abre o microfone.
+    50 ms, e a pontuação usa a nota antes da correção. Fechar a aba desliga a voz; se a página
+    parar de ler por 90 s, ela desliga também (eram 5 s, mas o Chrome segura os timers de uma
+    janela escondida e a voz caía no meio da música). Se o backend desligar a voz com o mic
+    ainda ligado na página, a página religa sozinha. Ligar e desligar são serializados, e o
+    processo é morto com os filhos (no Windows o python.exe do venv é um lançador). Com o modo
+    nativo ligado, o navegador não abre o microfone.
+
+## 2026-12-23 — Interface de áudio de 2 canais no modo nativo
+
+31. **Cada entrada da interface é um microfone.** Interfaces USB de 2 canais (testado com a
+    Soundvoice Delphi-02, que o Windows chama de "HD-II") entregam os dois microfones como uma
+    entrada estéreo: Mic 1 no canal esquerdo, Mic 2 no direito. O modo nativo fazia a média dos
+    canais, o que baixava a voz em 6 dB e somava o chiado da entrada vazia (~−64 dBFS). Agora a
+    voz é a soma das entradas, cada uma com liga/desliga e ganho próprios (−12 a +12 dB na UI,
+    `VoiceParams.inputs`), que mudam sem religar o áudio; o status traz o nível de cada entrada
+    antes do ganho (`input_levels_db`) para os medidores de Mic 1 e Mic 2. Os dois microfones
+    passam pela mesma cadeia de efeitos e a pontuação usa a nota da soma: separar a pontuação
+    por cantor fica para depois. Montagem testada: interface com monitoramento direto e
+    loopback desligados, saída principal (P10) no canal MIC 1 da caixa ativa com o volume do
+    canal baixo, voz e música saindo pelo mesmo aparelho em WASAPI compartilhado (atraso
+    estimado de ~46 ms com bloco de 256).
+    Testado com 2 microfones: cada entrada aparece só no seu medidor (a outra fica no ruído).
