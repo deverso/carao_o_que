@@ -128,7 +128,13 @@ class SearchService:
                 thumbnail_url=f"/api/tracks/{meta.video_id}/cover",
                 cached=True,
             )
-            found.append((self.cache.instrumental_path(meta.video_id).stat().st_mtime, result))
+            try:
+                # Mais recente = arquivo tocável mais novo (vídeo de karaokê ou instrumental).
+                mtime = self.cache.media_path(meta.video_id, meta.kind).stat().st_mtime
+            except OSError:  # apagado entre o load e o stat
+                log.warning("faixa %s sem arquivo de áudio/vídeo; fora da busca", meta.video_id)
+                continue
+            found.append((mtime, result))
         found.sort(key=lambda item: item[0], reverse=True)
         return [result for _, result in found]
 

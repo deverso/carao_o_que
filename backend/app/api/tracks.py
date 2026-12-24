@@ -63,10 +63,12 @@ async def get_status(video_id: str, services: ServicesDep) -> TrackStatus:
 @router.get("/{video_id}/audio")
 async def get_audio(video_id: str, services: ServicesDep) -> FileResponse:
     _check_id(video_id)
-    if not services.cache.is_ready(video_id):
+    path = services.cache.instrumental_path(video_id)
+    # Vídeo de karaokê não tem instrumental: 404 em vez de 500 no FileResponse.
+    if not services.cache.is_ready(video_id) or not path.is_file():
         raise HTTPException(status.HTTP_404_NOT_FOUND, "instrumental ainda não está pronto")
     # FileResponse do Starlette responde a cabeçalhos Range com 206 (seek no navegador).
-    return FileResponse(services.cache.instrumental_path(video_id), media_type="audio/wav")
+    return FileResponse(path, media_type="audio/wav")
 
 
 @router.get("/{video_id}/video")

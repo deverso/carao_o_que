@@ -294,3 +294,19 @@ Registro de decisões relevantes. Mais recentes no fim.
     nos dois lugares em que já estava: na fila do PC (a marca "sem letra — pesquisar" abre a
     lista) e na fila do celular (`/remote`, botão "Pesquisar letra" e aviso de que a música é
     pulada). Não há uma tela `/sync` separada: o celular é o `/remote`.
+
+## 2026-12-24 — Faixa do cache sem o arquivo tocável sai da busca
+
+35. **`is_ready` confere o arquivo que o player toca para o tipo da faixa.** A busca vazia
+    (`GET /api/search?q=`) dava 500 porque ordenava as faixas pela data do `instrumental.wav`,
+    e vídeo de karaokê (`kind: "video"`) não tem esse arquivo, só `video.mp4` (era o caso de
+    `Q4W-se7b3To`; nada tinha sumido). Agora a data vem de `TrackCache.media_path` (o
+    `video.mp4` no tipo `video`, o `instrumental.wav` nos outros), e `is_ready` exige esse
+    arquivo, e não mais "qualquer um dos dois". Uma faixa `separate` que perdeu o
+    `instrumental.wav` (ou `video` sem o `video.mp4`) deixa de estar pronta: fica de fora da
+    lista do cache, vem como `cached: false` nos resultados do YouTube e, ao ser pedida de novo,
+    `clear_partial` limpa os restos (mantendo letra e tipo escolhido) e ela é preparada de
+    novo. Escolhemos tirar da lista em vez de devolvê-la como "não pronta" porque a lista do
+    cache só tem faixas prontas e o contrato REST não muda. `track.json` ilegível mantém a
+    regra antiga, para `load` levantar o erro e a busca registrar o aviso. `GET .../audio` de
+    um vídeo de karaokê responde 404 em vez de 500.
