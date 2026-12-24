@@ -4,6 +4,7 @@ import {
   clearLegacyQueue,
   fromEntry,
   isPending,
+  isAligningLyrics,
   lacksLyrics,
   moveItem,
   nextPlayable,
@@ -65,6 +66,22 @@ describe('fila', () => {
     // A letra apareceu: volta a tocar na posição em que estava.
     const found = s.map((i) => (i.videoId === 'b' ? { ...i, lyricsStatus: 'found' as const } : i))
     expect(nextPlayable(found, 'a')?.videoId).toBe('b')
+  })
+
+  it('letra colada pula até alinhar, e alinhamento falho pede outra letra', () => {
+    const s: QueueItem[] = [
+      item('a'),
+      { ...item('b'), lyricsStatus: 'aligning' },
+      { ...item('c'), lyricsStatus: 'align_failed' },
+      { ...item('d'), lyricsStatus: 'pending' },
+    ]
+    expect(isAligningLyrics(s[1]!)).toBe(true)
+    expect(lacksLyrics(s[1]!)).toBe(false) // não precisa pesquisar, só esperar
+    expect(lacksLyrics(s[2]!)).toBe(true)
+    expect(nextPlayable(s, 'a')?.videoId).toBe('d')
+    // Alinhou: entra na vez na posição em que estava.
+    const ready = s.map((i) => (i.videoId === 'b' ? { ...i, lyricsStatus: 'found' as const } : i))
+    expect(nextPlayable(ready, 'a')?.videoId).toBe('b')
   })
 
   it('reordena e ignora as pontas', () => {

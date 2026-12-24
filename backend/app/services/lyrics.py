@@ -203,7 +203,25 @@ class LyricsService:
         if cached is None:
             self._schedule_prefetch(video_id, meta)
             return "pending"
-        return "found" if any(line.text.strip() for line in cached.lines) else "missing"
+        if not any(line.text.strip() for line in cached.lines):
+            return "missing"
+        return self._timing_status(cached)
+
+    def _timing_status(self, lyrics: Lyrics) -> LyricsStatus:
+        """Letra sem tempos só fica pronta depois de alinhada à voz: dispara o alinhamento em
+        segundo plano (uma vez por letra) e responde "aligning" até ele terminar. Sem o
+        alinhador instalado, a letra sem tempos vale como está."""
+        if lyrics.synced or self.alignment is None or not self.alignment.enabled:
+            return "found"
+        if self.vocals is None or not self.cache.is_ready(lyrics.video_id):
+            return "found"
+        specs = [LineSpec(line.text, -1, None) for line in lyrics.lines]
+        state = self.alignment.start(lyrics.video_id, specs, 0, full=True)
+        if state == "aligned":
+            return "found"
+        if state == "failed":
+            return "align_failed"
+        return "aligning"
 
     def _schedule_prefetch(self, video_id: str, meta: TrackMetadata) -> None:
         if video_id in self._prefetching or time.monotonic() < self._retry_at.get(video_id, 0):

@@ -20,19 +20,29 @@ export function fromEntry(entry: QueueEntry): QueueItem {
   }
 }
 
-/** Música sem letra: fica na fila, mas a reprodução pula até alguém escolher uma. */
+/** Precisa que alguém pesquise a letra: o LRCLIB não achou, ou a letra colada não alinhou. */
 export function lacksLyrics(item: QueueItem): boolean {
-  return item.lyricsStatus === 'missing'
+  return item.lyricsStatus === 'missing' || item.lyricsStatus === 'align_failed'
 }
 
-/** A próxima música que vai tocar depois de `currentId`, pulando as sem letra. */
+/** Letra colada sem tempos que ainda está sendo alinhada à voz em segundo plano. */
+export function isAligningLyrics(item: QueueItem): boolean {
+  return item.lyricsStatus === 'aligning'
+}
+
+/** Fica na fila, mas a reprodução pula até a letra estar pronta (achada e com tempos). */
+export function skipsPlayback(item: QueueItem): boolean {
+  return lacksLyrics(item) || isAligningLyrics(item)
+}
+
+/** A próxima música que vai tocar depois de `currentId`, pulando as sem letra pronta. */
 export function nextPlayable(
   items: readonly QueueItem[],
   currentId: string | null,
 ): QueueItem | null {
   const index = items.findIndex((item) => item.videoId === currentId)
   if (index < 0) return null
-  return items.slice(index + 1).find((item) => !lacksLyrics(item)) ?? null
+  return items.slice(index + 1).find((item) => !skipsPlayback(item)) ?? null
 }
 
 /** Reordena localmente, para a seta responder na hora enquanto o backend confirma. */
