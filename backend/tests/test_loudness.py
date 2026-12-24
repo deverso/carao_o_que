@@ -28,7 +28,8 @@ def _ready(cache: TrackCache, video_id: str, files: dict[str, Measurement]) -> N
     base = cache.ensure_dir(video_id)
     for name in files:
         (base / name).write_bytes(b"x")
-    cache.save(TrackMetadata(video_id=video_id, title="t", source_url="u"))
+    kind = "video" if "video.mp4" in files else "separate"
+    cache.save(TrackMetadata(video_id=video_id, title="t", source_url="u", kind=kind))
 
 
 def _fake(files: dict[str, Measurement]):

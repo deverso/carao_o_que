@@ -102,6 +102,44 @@ def test_empty_query_lists_cache_newest_first(search_client, searcher):
     assert searcher.calls == []
 
 
+def test_track_with_missing_files_does_not_break_empty_search(settings, searcher):
+    """Regressão: pasta com track.json mas sem instrumental.wav derrubava a busca (500)."""
+    services = build_services(
+        settings, downloader=FakeDownloader(), separator=FakeSeparator(), searcher=searcher
+    )
+
+    def meta(video_id: str, kind: str) -> TrackMetadata:
+        return TrackMetadata(
+            video_id=video_id,
+            title=f"Faixa {video_id}",
+            channel="Canal",
+            duration_s=200,
+            source_url=canonical_url(video_id),
+            kind=kind,
+        )
+
+    # "separate" que perdeu o instrumental.wav: fica de fora e pode ser preparada de novo.
+    services.cache.save(meta("eeeeeeeeeee", "separate"))
+    # Vídeo de karaokê: não tem instrumental.wav, a data vem do video.mp4.
+    services.cache.save(meta("fffffffffff", "video"))
+    video = services.cache.video_path("fffffffffff")
+    video.write_bytes(b"mp4")
+    os.utime(video, (3000, 3000))
+    # "video" sem o video.mp4: também fica de fora.
+    services.cache.save(meta("ggggggggggg", "video"))
+
+    with TestClient(create_app(settings, services)) as client:
+        res = client.get("/api/search", params={"q": ""})
+        assert res.status_code == 200
+        assert [r["video_id"] for r in res.json()["cached"]] == ["fffffffffff"]
+        # O vídeo de karaokê não tem instrumental: 404, não 500.
+        assert client.get("/api/tracks/fffffffffff/audio").status_code == 404
+
+    assert not services.cache.is_ready("eeeeeeeeeee")
+    assert not services.cache.is_ready("ggggggggggg")
+    assert services.cache.is_ready("fffffffffff")
+
+
 def test_youtube_results_are_memoized(search_client, searcher):
     search_client.get("/api/search", params={"q": "Evidências"})
     search_client.get("/api/search", params={"q": "evidencias "})

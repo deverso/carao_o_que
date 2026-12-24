@@ -61,6 +61,19 @@ def test_partial_dir_is_not_a_hit_and_is_cleaned(tmp_path):
     assert sorted(p.name for p in base.iterdir()) == ["lyrics.manual.txt"]
 
 
+async def test_ready_track_missing_instrumental_is_prepared_again(services, separator):
+    status, _ = services.jobs.submit(URL)
+    await services.jobs.wait(VIDEO_ID)
+    services.cache.instrumental_path(VIDEO_ID).unlink()
+
+    assert not services.cache.is_ready(VIDEO_ID)
+    assert services.cache.load(VIDEO_ID) is None
+    services.jobs.submit(URL)
+    await services.jobs.wait(VIDEO_ID)
+    assert separator.calls == 2
+    assert services.cache.is_ready(VIDEO_ID)
+
+
 async def test_duplicate_submit_while_running_does_not_start_second_job(services, downloader):
     import threading
 

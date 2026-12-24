@@ -312,14 +312,29 @@ Registro de decisões relevantes. Mais recentes no fim.
     alinhador instalado, a letra sem tempos vale como antes. A falha fica só na memória do
     backend: reiniciar tenta de novo, e colar outra letra começa outro job.
 
+## 2026-12-24 — Faixa do cache sem o arquivo tocável sai da busca
+
+35. **`is_ready` confere o arquivo que o player toca para o tipo da faixa.** A busca vazia
+    (`GET /api/search?q=`) dava 500 porque ordenava as faixas pela data do `instrumental.wav`,
+    e vídeo de karaokê (`kind: "video"`) não tem esse arquivo, só `video.mp4` (era o caso de
+    `Q4W-se7b3To`; nada tinha sumido). Agora a data vem de `TrackCache.media_path` (o
+    `video.mp4` no tipo `video`, o `instrumental.wav` nos outros), e `is_ready` exige esse
+    arquivo, e não mais "qualquer um dos dois". Uma faixa `separate` que perdeu o
+    `instrumental.wav` (ou `video` sem o `video.mp4`) deixa de estar pronta: fica de fora da
+    lista do cache, vem como `cached: false` nos resultados do YouTube e, ao ser pedida de novo,
+    `clear_partial` limpa os restos (mantendo letra e tipo escolhido) e ela é preparada de
+    novo. Escolhemos tirar da lista em vez de devolvê-la como "não pronta" porque a lista do
+    cache só tem faixas prontas e o contrato REST não muda. `track.json` ilegível mantém a
+    regra antiga, para `load` levantar o erro e a busca registrar o aviso. `GET .../audio` de
+    um vídeo de karaokê responde 404 em vez de 500.
+
 ## 2026-12-24 — Vídeos de fundo no player
 
 36. **Fundo do player em vídeo, mudo e aleatório.** No lugar da capa parada, o player toca
     vídeos de uma playlist do YouTube sem copyright, sem som: um vídeo por música, em loop,
     sorteado a cada música em ordem aleatória (cada rodada embaralha todos menos o último,
     então nada repete em seguida; cada vídeo começa num ponto sorteado). O loop é para a
-    música pausada, ou mais longa que o vídeo, não deixar o fundo acabar ou trocar no meio. Número 36 porque o 35 pode sair de uma
-    branch ainda aberta que também usou 34.
+    música pausada, ou mais longa que o vídeo, não deixar o fundo acabar ou trocar no meio.
     - **Configuração:** `KARAOKE_BACKGROUND_PLAYLIST_URL` (padrão: a playlist
       `PL4bkoEjjgOo1bXr29WolooAa_DTr3wW1a`, 23 vídeos) e `KARAOKE_BACKGROUND_EXCLUDE` (lista
       JSON de ids; padrão `["0RJQI3kznHs"]`, o 22º, "Estrelas", 3:33, curto demais). Exclui
