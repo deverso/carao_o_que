@@ -50,6 +50,25 @@ describe('telas de nota e ranking', () => {
     expect(onNext).toHaveBeenCalledTimes(1)
   })
 
+  it('avisa uma vez quando o ranking aparece (hora do anúncio)', () => {
+    const onRanking = vi.fn()
+    render(
+      <ScoreFlow
+        result={result('Bia', 88)}
+        onNext={() => {}}
+        onClose={() => {}}
+        onRanking={onRanking}
+      />,
+    )
+    act(() => vi.advanceTimersByTime(SHOW_SCORE_MS - 100))
+    expect(onRanking).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Ver ranking' }))
+    expect(onRanking).toHaveBeenCalledTimes(1)
+    // O timer da nota terminaria agora; a tela já é o ranking e não avisa de novo.
+    act(() => vi.advanceTimersByTime(SHOW_RANKING_MS))
+    expect(onRanking).toHaveBeenCalledTimes(1)
+  })
+
   it('"Ficar nesta música" para a contagem', () => {
     const onNext = vi.fn()
     const onClose = vi.fn()

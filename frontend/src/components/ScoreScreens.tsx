@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react'
+import { useRef, useState, type CSSProperties } from 'react'
 import type { RankingEntry, ScoreResult } from '../api/types'
 import type { Feedback } from '../scoring/scorer'
 import { useCountUp } from '../scoring/countUp'
@@ -166,12 +166,23 @@ export function ScoreFlow({
   result,
   onNext,
   onClose,
+  onRanking,
 }: {
   result: ScoreResult
   onNext: () => void
   onClose: () => void
+  /** O ranking apareceu (uma vez por exibição): hora de anunciar a próxima música. */
+  onRanking?: () => void
 }) {
   const [stage, setStage] = useState<'score' | 'ranking'>('score')
+  // Fora de efeito: o timer e o botão podem disparar juntos, e re-render não chama de novo.
+  const rankingShown = useRef(false)
+  function showRanking() {
+    setStage('ranking')
+    if (rankingShown.current) return
+    rankingShown.current = true
+    onRanking?.()
+  }
 
   if (stage === 'ranking')
     return <RankingScreen result={result} onNext={onNext} onClose={onClose} />
@@ -182,7 +193,7 @@ export function ScoreFlow({
       aria-label="Nota"
       className="k-in absolute inset-0 z-40 flex flex-col items-center justify-center gap-[2vh] bg-black p-6 text-center"
     >
-      <TimerBar durationMs={SHOW_SCORE_MS} onDone={() => setStage('ranking')} />
+      <TimerBar durationMs={SHOW_SCORE_MS} onDone={showRanking} />
       {singer && result.entry.participant_id && (
         <div className="flex flex-col items-center gap-[1vh]">
           <Avatar entry={singer} size="h-[14vh] w-[14vh]" />
@@ -193,7 +204,7 @@ export function ScoreFlow({
       <p className="text-[3vh] text-neutral-300">pontos</p>
       <button
         type="button"
-        onClick={() => setStage('ranking')}
+        onClick={showRanking}
         className="rounded-full bg-neutral-800 px-5 py-2 text-sm text-neutral-200 hover:bg-neutral-700"
       >
         Ver ranking

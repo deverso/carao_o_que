@@ -6,6 +6,7 @@ import { NowPlayingLyrics } from '../components/NowPlayingLyrics'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { formatDuration } from '../lib/format'
 import { useParticipant } from '../participant/context'
+import { lacksLyrics } from '../queue/queue'
 import { useQueue } from '../queue/useQueue'
 
 const MIN_QUERY_LENGTH = 2
@@ -308,6 +309,11 @@ export default function RemotePage({ debounceMs = 350, pollMs = 1500 }: Props) {
                       >
                         {statusLabel(track)}
                       </p>
+                      {lacksLyrics(item) && (
+                        <p className="mt-1 text-xs text-rose-300">
+                          Sem letra: fica na fila, mas é pulada até alguém pesquisar a letra.
+                        </p>
+                      )}
                       {progress != null && (
                         <div className="mt-2 h-1 overflow-hidden rounded bg-neutral-800">
                           <div
@@ -333,7 +339,11 @@ export default function RemotePage({ debounceMs = 350, pollMs = 1500 }: Props) {
                           }
                           className="mt-2 rounded-full border border-neutral-600 px-3 py-1 text-xs"
                         >
-                          {lyricsOpenId === item.videoId ? 'Fechar letras' : 'Trocar letra'}
+                          {lyricsOpenId === item.videoId
+                            ? 'Fechar letras'
+                            : lacksLyrics(item)
+                              ? 'Pesquisar letra'
+                              : 'Trocar letra'}
                         </button>
                       )}
                       {lyricsOpenId === item.videoId && !failedPrep && (

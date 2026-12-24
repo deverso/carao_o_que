@@ -91,8 +91,14 @@ export function saveLyrics(
   })
 }
 
-export function getLyricsOptions(videoId: string, signal?: AbortSignal): Promise<LyricsOptions> {
-  return request<LyricsOptions>(`/api/tracks/${encodeURIComponent(videoId)}/lyrics/options`, {
+/** Letras do LRCLIB para a música; `query` troca a pesquisa (outro título ou artista). */
+export function getLyricsOptions(
+  videoId: string,
+  signal?: AbortSignal,
+  query?: string,
+): Promise<LyricsOptions> {
+  const q = query?.trim() ? `?q=${encodeURIComponent(query.trim())}` : ''
+  return request<LyricsOptions>(`/api/tracks/${encodeURIComponent(videoId)}/lyrics/options${q}`, {
     signal,
   })
 }

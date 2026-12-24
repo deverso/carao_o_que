@@ -227,3 +227,50 @@ Registro de decisões relevantes. Mais recentes no fim.
     20 ms (posição informada pelo PC + `melody.json`); a UI lê nota, nível e latência a cada
     50 ms, e a pontuação usa a nota antes da correção. Se a página parar de ler por 5 s (aba
     fechada), a voz desliga. Com o modo nativo ligado, o navegador não abre o microfone.
+
+## 2026-12-23 — Anúncio falado da próxima música
+
+32. **O PC fala quem é a próxima pessoa, durante o ranking.** "Próxima música {faixa}, artista
+    da vez {nome}" sai quando a tela de ranking aparece (ou a tela final do vídeo de karaokê,
+    que não tem ranking), uma vez por exibição e só se houver próxima na fila. Quando não há
+    tela nenhuma (microfone desligado ou backend fora), sai na hora em que a fila anda, para
+    ninguém ficar sem ser chamado. O gatilho é chamado na transição de tela, fora de efeitos do
+    React: re-render e a consulta da fila não repetem. "Ficar nesta música" corta a fala.
+    Usa a `speechSynthesis` do navegador (sem contrato novo no backend): voz pt-BR, de
+    preferência local (no Windows, Maria/Daniel), senão outra voz em português; sem a API ou
+    sem voz em português, não fala. O nome vem do perfil (`GET /api/participants/{id}`); se não
+    houver participante, o perfil não existir ou demorar mais de 1,5 s, a frase sai sem
+    "artista da vez". A música usa o campo `track` do YouTube, senão o título do vídeo.
+    Durante a fala, todos os players abaixam 14 dB (rampa no ganho do Web Audio) e voltam no
+    fim; no ranking a música já acabou, então isso só pesa no caso sem tela; se o navegador não
+    avisar o fim, voltam em 15 s. A voz do microfone não é abaixada (o modo nativo nem passa
+    pelo navegador). A opção "Anunciar a próxima música", ao lado da fila, fica no
+    `localStorage` (`karaoke.announce.v1`) e vem ligada.
+    Nas telas de nota, ranking e final do vídeo, o canto superior direito (onde fica o QR Code
+    em tela cheia) mostra "Próxima" com a faixa e "Canta: {nome}" (sem participante, só a
+    faixa), com ou sem tela cheia. O QR não fica ao lado: essas telas cobrem o player inteiro e
+    já escondiam o QR, e o cartão sozinho fica legível de longe. Com a fila vazia, o canto
+    continua como antes (sem nada por cima da tela). O cartão aparece mesmo com o anúncio
+    desligado. Número 32 porque o 31 está numa branch ainda aberta.
+
+## 2026-12-24 — Música sem letra fica na fila, mas é pulada
+
+33. **Sem letra, a fila pula até alguém pesquisar.** O item da fila (`GET /api/queue`) ganhou
+    `lyrics_status`: `found`, `missing` (o LRCLIB não achou nada), `pending` (ainda buscando)
+    ou `not_needed` (vídeo de karaokê); `null` enquanto a faixa não está pronta. Para a fila
+    saber disso antes de tocar, a consulta da fila dispara a busca da letra em segundo plano
+    para faixas prontas sem `lyrics.json` (uma por vez por faixa; com o LRCLIB fora, tenta de
+    novo depois de 60 s). Só `missing` é pulada: `pending` toca, para uma busca lenta não
+    travar a fila. Quando a fila anda, `nextPlayable()` escolhe a próxima música que não está
+    `missing`; a sem letra continua no lugar e volta a tocar assim que tiver letra (letra
+    escolhida no LRCLIB ou escrita à mão grava `lyrics.json` com linhas, e a próxima consulta
+    já mostra `found`). O anúncio falado e o cartão "Próxima" do ranking usam a mesma função,
+    então apontam para a música que vai tocar de fato. "Ouvir" continua liberado para a
+    música sem letra: tocar na mão é escolha de quem clicou, e é por lá que dá para colar a
+    letra no editor do player.
+    A pesquisa usa a lista de letras que já existia (`LyricsPicker`, em "Trocar letra"), agora
+    com um campo livre "Artista e nome da música" que manda `GET /lyrics/options?q=...`
+    (opcional, até 200 caracteres; vazio volta ao título deduzido do vídeo). A lista aparece
+    nos dois lugares em que já estava: na fila do PC (a marca "sem letra — pesquisar" abre a
+    lista) e na fila do celular (`/remote`, botão "Pesquisar letra" e aviso de que a música é
+    pulada). Não há uma tela `/sync` separada: o celular é o `/remote`.

@@ -81,4 +81,39 @@ describe('LyricsPicker', () => {
       expect(within(screen.getAllByRole('listitem')[0]!).getByText('Em uso')).toBeInTheDocument(),
     )
   })
+
+  it('sem resultado, deixa pesquisar com outro nome e usa a letra achada', async () => {
+    const calls: string[] = []
+    const onChosen = vi.fn()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string, init?: RequestInit) => {
+        calls.push(`${init?.method ?? 'GET'} ${path}`)
+        if (init?.method === 'PUT') return new Response('{}')
+        const typed = path.includes('?q=')
+        return new Response(
+          JSON.stringify(
+            typed
+              ? { ...options(0), query: 'Boate Azul' }
+              : { ...options(0), query: 'Vídeo estranho', options: [] },
+          ),
+        )
+      }),
+    )
+    render(<LyricsPicker videoId={ID} ready onChosen={onChosen} />)
+    expect(
+      await screen.findByText(/Nenhuma letra encontrada para “Vídeo estranho”/),
+    ).toBeInTheDocument()
+
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Pesquisar letra' }), {
+      target: { value: '  Boate Azul ' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Pesquisar' }))
+    const list = await screen.findByRole('list', { name: 'Letras disponíveis' })
+    expect(calls).toContain(`GET /api/tracks/${ID}/lyrics/options?q=Boate%20Azul`)
+
+    fireEvent.click(within(list).getAllByRole('button', { name: 'Usar esta' })[0]!)
+    await waitFor(() => expect(onChosen).toHaveBeenCalled())
+    expect(calls).toContain(`PUT /api/tracks/${ID}/lyrics/lrclib/2`)
+  })
 })

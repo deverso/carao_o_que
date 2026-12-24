@@ -173,3 +173,128 @@ describe('App', () => {
     expect(await screen.findByText('não é uma URL do YouTube')).toBeInTheDocument()
   })
 })
+
+describe('anúncio da próxima música', () => {
+  const NEXT = 'NEXTvideo01'
+
+  function setup() {
+    const queue = new FakeQueue()
+    queue.items = [
+      { video_id: ID, url: `https://youtu.be/${ID}`, added_at: 0, track: null },
+      {
+        video_id: NEXT,
+        url: `https://youtu.be/${NEXT}`,
+        added_at: 1,
+        participant_id: 'p1',
+        track: null,
+      },
+    ]
+    queue.track = (videoId) =>
+      status('ready', {
+        video_id: videoId,
+        audio_url: `/api/tracks/${videoId}/audio`,
+        metadata: {
+          ...status('ready').metadata!,
+          video_id: videoId,
+          track: videoId === NEXT ? 'Evidências' : 'Never Gonna Give You Up',
+        },
+      })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string, init?: RequestInit) => {
+        if (path === '/health') return json(health)
+        if (path === '/api/network') return json(network)
+        if (path === '/api/participants/p1')
+          return json({ id: 'p1', name: 'Ana', created_at: 0, updated_at: 0, photo_url: null })
+        return queue.handle(path, init) ?? json({ detail: 'não encontrado' }, { status: 404 })
+      }),
+    )
+    const spoken: string[] = []
+    class Utterance {
+      voice: SpeechSynthesisVoice | null = null
+      lang = ''
+      rate = 1
+      onstart: (() => void) | null = null
+      onend: (() => void) | null = null
+      onerror: (() => void) | null = null
+      constructor(public text: string) {}
+    }
+    vi.stubGlobal('SpeechSynthesisUtterance', Utterance)
+    vi.stubGlobal('speechSynthesis', {
+      getVoices: () => [{ lang: 'pt-BR', name: 'Maria', localService: true }],
+      speak: (u: Utterance) => spoken.push(u.text),
+      cancel: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })
+    return { queue, spoken }
+  }
+
+  async function playFirstAndFinish() {
+    const list = await screen.findByRole('list', { name: 'Fila de músicas' })
+    await within(list).findAllByText('Pronta')
+    fireEvent.click(within(list).getAllByRole('button', { name: 'Ouvir' })[0]!)
+    // Microfone desligado: sem nota, a fila anda direto para a próxima.
+    fireEvent.ended(document.querySelector('audio')!)
+  }
+
+  it('sem nota (microfone desligado), anuncia uma vez quando a fila anda', async () => {
+    const { spoken } = setup()
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    render(<App />)
+    await playFirstAndFinish()
+    await vi.waitFor(() => expect(spoken).toHaveLength(1))
+    expect(spoken[0]).toBe('Próxima música Evidências, artista da vez Ana')
+    expect(document.querySelector('audio')?.getAttribute('src')).toBe(`/api/tracks/${NEXT}/audio`)
+
+    // A fila continua sendo consultada (re-render) e não repete o anúncio.
+    await act(() => vi.advanceTimersByTimeAsync(4500))
+    expect(spoken).toHaveLength(1)
+  })
+
+  it('desligado, não anuncia e lembra a escolha', async () => {
+    const { spoken } = setup()
+    render(<App />)
+    const toggle = screen.getByRole('checkbox', { name: 'Anunciar a próxima música' })
+    expect(toggle).toBeChecked()
+    fireEvent.click(toggle)
+    expect(localStorage.getItem('karaoke.announce.v1')).toBe('off')
+    await playFirstAndFinish()
+    await act(() => new Promise((r) => setTimeout(r, 50)))
+    expect(spoken).toHaveLength(0)
+  })
+
+  it('pula a música sem letra e anuncia a que vai tocar', async () => {
+    const { queue, spoken } = setup()
+    const SKIPPED = 'NOLYRICS001'
+    queue.items.splice(1, 0, {
+      video_id: SKIPPED,
+      url: `https://youtu.be/${SKIPPED}`,
+      added_at: 0.5,
+      track: null,
+    })
+    const handle = queue.handle.bind(queue)
+    queue.handle = (url, init) => {
+      const response = handle(url, init)
+      if (!response || url !== '/api/queue' || (init?.method ?? 'GET') !== 'GET') return response
+      const snapshot = queue.items.map((item) => ({
+        ...item,
+        track: queue.track(item.video_id),
+        lyrics_status: item.video_id === SKIPPED ? 'missing' : 'found',
+      }))
+      return json({ version: queue.version, items: snapshot })
+    }
+    render(<App />)
+    const list = await screen.findByRole('list', { name: 'Fila de músicas' })
+    // A música sem letra continua na fila, com o atalho para pesquisar.
+    expect(
+      await within(list).findByRole('button', { name: 'sem letra — pesquisar' }),
+    ).toBeInTheDocument()
+
+    await playFirstAndFinish()
+    await vi.waitFor(() => expect(spoken).toHaveLength(1))
+    expect(spoken[0]).toBe('Próxima música Evidências, artista da vez Ana')
+    expect(document.querySelector('audio')?.getAttribute('src')).toBe(`/api/tracks/${NEXT}/audio`)
+    expect(queue.items.map((item) => item.video_id)).toEqual([SKIPPED, NEXT])
+  })
+})

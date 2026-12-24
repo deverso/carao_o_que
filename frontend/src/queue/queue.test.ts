@@ -4,7 +4,9 @@ import {
   clearLegacyQueue,
   fromEntry,
   isPending,
+  lacksLyrics,
   moveItem,
+  nextPlayable,
   takeLegacyQueue,
   type QueueItem,
 } from './queue'
@@ -37,6 +39,32 @@ describe('fila', () => {
       url: 'u',
       track: null,
     })
+  })
+
+  it('lê se a música tem letra', () => {
+    const entry = { video_id: 'a', url: 'u', added_at: 1, track: null }
+    expect(fromEntry({ ...entry, lyrics_status: 'missing' }).lyricsStatus).toBe('missing')
+    expect(lacksLyrics(fromEntry({ ...entry, lyrics_status: 'missing' }))).toBe(true)
+    expect(lacksLyrics(fromEntry({ ...entry, lyrics_status: 'pending' }))).toBe(false)
+    expect(lacksLyrics(fromEntry({ ...entry, lyrics_status: null }))).toBe(false)
+  })
+
+  it('a próxima que vai tocar pula as sem letra', () => {
+    const s: QueueItem[] = [
+      item('a'),
+      { ...item('b'), lyricsStatus: 'missing' },
+      { ...item('c'), lyricsStatus: 'missing' },
+      { ...item('d'), lyricsStatus: 'not_needed' },
+      item('e'),
+    ]
+    expect(nextPlayable(s, 'a')?.videoId).toBe('d')
+    expect(nextPlayable(s, 'd')?.videoId).toBe('e')
+    expect(nextPlayable(s, 'e')).toBeNull()
+    expect(nextPlayable(s.slice(0, 3), 'a')).toBeNull() // só sobraram sem letra
+    expect(nextPlayable(s, 'x')).toBeNull()
+    // A letra apareceu: volta a tocar na posição em que estava.
+    const found = s.map((i) => (i.videoId === 'b' ? { ...i, lyricsStatus: 'found' as const } : i))
+    expect(nextPlayable(found, 'a')?.videoId).toBe('b')
   })
 
   it('reordena e ignora as pontas', () => {
