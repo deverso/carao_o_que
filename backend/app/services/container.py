@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from app.config import Settings
+from app.services.backgrounds import BackgroundFetcher, BackgroundService, YtDlpBackgroundFetcher
 from app.services.cache import TrackCache
 from app.services.jobs import JobManager
 from app.services.loudness import LoudnessService
@@ -36,6 +37,7 @@ class Services:
     playback: PlaybackService
     loudness: LoudnessService
     voice: VoiceService
+    backgrounds: BackgroundService
 
 
 def build_services(
@@ -44,6 +46,7 @@ def build_services(
     separator: Separator | None = None,
     lrclib: LrclibClient | None = None,
     searcher: YouTubeSearcher | None = None,
+    background_fetcher: BackgroundFetcher | None = None,
 ) -> Services:
     cache = TrackCache(settings.cache_dir)
     jobs = JobManager(
@@ -79,4 +82,10 @@ def build_services(
         melody=melody,
         scores=ScoreService(settings.cache_dir / SCORES_FILE, cache, participants),
         voice=VoiceService(playback.current, melody.cached, fake=settings.voice_fake),
+        backgrounds=BackgroundService(
+            settings.resolved_backgrounds_dir,
+            settings.background_playlist_url,
+            settings.background_exclude,
+            background_fetcher or YtDlpBackgroundFetcher(),
+        ),
     )

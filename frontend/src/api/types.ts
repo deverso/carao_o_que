@@ -301,3 +301,19 @@ export interface VoiceStatus {
   load: number
   reference: number | null
 }
+
+export type BackgroundStatus = 'disabled' | 'idle' | 'listing' | 'downloading' | 'done' | 'error'
+
+export interface BackgroundVideo {
+  video_id: string
+  url: string
+}
+
+/** Vídeos de fundo do player (sem som), já baixados; os outros seguem baixando. */
+export interface BackgroundList {
+  videos: BackgroundVideo[]
+  /** Quantos a playlist tem, já sem os excluídos (0 enquanto não listou). */
+  total: number
+  status: BackgroundStatus
+  error: string | null
+}

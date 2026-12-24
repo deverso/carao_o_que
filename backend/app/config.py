@@ -47,6 +47,19 @@ class Settings(BaseSettings):
     # Retorno de voz nativo: True troca o áudio por um seno simulado (testes, PC sem placa).
     voice_fake: bool = False
 
+    # Vídeos de fundo do player (sem som, em ordem aleatória). Vazio = só a capa da música.
+    background_playlist_url: str = (
+        "https://www.youtube.com/playlist?list=PL4bkoEjjgOo1bXr29WolooAa_DTr3wW1a"
+    )
+    # Ids da playlist que não entram (o 22º, "Estrelas", é curto demais).
+    background_exclude: list[str] = ["0RJQI3kznHs"]
+    # Onde ficam os vídeos de fundo. Vazio = `backgrounds/` ao lado do cache.
+    backgrounds_dir: Path | None = None
+
+    @property
+    def resolved_backgrounds_dir(self) -> Path:
+        return self.backgrounds_dir or self.cache_dir.parent / "backgrounds"
+
     @property
     def resolved_participants_dir(self) -> Path:
         return self.participants_dir or self.cache_dir.parent / "participants"

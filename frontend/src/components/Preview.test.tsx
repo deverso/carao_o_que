@@ -354,3 +354,55 @@ describe('Preview — QR Code em tela cheia', () => {
     })
   })
 })
+
+describe('Preview — vídeo de fundo', () => {
+  const backgrounds = {
+    videos: [
+      { video_id: 'aaaaaaaaaaa', url: '/api/backgrounds/aaaaaaaaaaa/video' },
+      { video_id: 'bbbbbbbbbbb', url: '/api/backgrounds/bbbbbbbbbbb/video' },
+    ],
+    total: 2,
+    status: 'done',
+    error: null,
+  }
+  const withCover: QueueItem = { ...item, track: { ...item.track!, cover_url: '/cover.jpg' } }
+
+  it('toca um vídeo de fundo mudo por cima da capa, sem mexer no áudio da música', async () => {
+    stubFetch((url) => (url === '/api/backgrounds' ? json(backgrounds) : json(lyrics)))
+    const { container } = render(<Preview item={withCover} />)
+    await screen.findByText('Primeira')
+    const bg = await screen.findByTestId('background-video')
+    expect(bg.getAttribute('src')).toMatch(/^\/api\/backgrounds\/.{11}\/video$/)
+    expect((bg as HTMLVideoElement).muted).toBe(true)
+    // A capa continua por baixo (aparece enquanto o vídeo não toca) e o áudio é o mesmo.
+    expect(container.querySelector('img[src="/cover.jpg"]')).not.toBeNull()
+    expect(container.querySelector('audio')).toHaveAttribute('src', '/media/x.wav')
+  })
+
+  it('sem vídeos baixados (ou backend sem fundos), fica só a capa', async () => {
+    stubFetch((url) =>
+      url === '/api/backgrounds'
+        ? json({ videos: [], total: 0, status: 'disabled', error: null })
+        : json(lyrics),
+    )
+    const { container } = render(<Preview item={withCover} />)
+    await screen.findByText('Primeira')
+    expect(screen.queryByTestId('background-video')).toBeNull()
+    expect(container.querySelector('img[src="/cover.jpg"]')).not.toBeNull()
+  })
+
+  it('vídeo de karaokê mostra o próprio vídeo, não o fundo', async () => {
+    stubFetch((url) => (url === '/api/backgrounds' ? json(backgrounds) : json({})))
+    const { container } = render(
+      <Preview
+        item={{
+          ...item,
+          track: { ...item.track!, audio_url: null, video_url: `/api/tracks/${ID}/video` },
+        }}
+      />,
+    )
+    await act(() => vi.advanceTimersByTimeAsync(10))
+    expect(screen.queryByTestId('background-video')).toBeNull()
+    expect(container.querySelectorAll('video')).toHaveLength(1)
+  })
+})

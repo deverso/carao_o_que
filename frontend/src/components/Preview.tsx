@@ -10,8 +10,10 @@ import { useTuneReference } from '../mic/useTuneReference'
 import type { QueueItem } from '../queue/queue'
 import { postScore } from '../api/client'
 import type { ScoreResult } from '../api/types'
+import { useBackgrounds } from '../background/useBackgrounds'
 import { pickPhrase } from '../scoring/phrases'
 import { useScoring } from '../scoring/useScoring'
+import { BackgroundVideo } from './BackgroundVideo'
 import { CornerQr } from './ConnectPhone'
 import { DebugSkip } from './DebugSkip' // DEBUG
 import { EndScreen } from './EndScreen'
@@ -55,7 +57,7 @@ function KaraokeVideo({
   )
 }
 
-/** Player do karaokê: instrumental, capa ao fundo e letra sincronizada, com tela cheia. */
+/** Player do karaokê: instrumental, vídeo de fundo (ou capa) e letra sincronizada, com tela cheia. */
 export function Preview({
   item,
   lyricsRevision = 0,
@@ -88,6 +90,8 @@ export function Preview({
   // Nota e ranking do fim de uma música separada (só com o microfone ligado).
   const [scored, setScored] = useState<{ videoId: string; result: ScoreResult } | null>(null)
   const debugScoreRef = useRef<number | null>(null) // DEBUG: nota aleatória do teste
+  // Vídeos de fundo mudos, em ordem aleatória; sem nenhum baixado, fica a capa.
+  const backgrounds = useBackgrounds()
   const levels = useLevels(item.videoId)
   const { loudness, trims } = levels
   const mic = useMic({ targetDb: loudness?.voice_target_lufs ?? null, trimDb: trims.micDb })
@@ -193,8 +197,20 @@ export function Preview({
       {track.cover_url && !videoUrl && (
         <img src={track.cover_url} alt="" className="absolute inset-0 h-full w-full object-cover" />
       )}
+      {/* Um vídeo por música, em loop; a música seguinte sorteia outro. */}
+      {!videoUrl && (
+        <BackgroundVideo
+          urls={backgrounds}
+          songId={item.videoId}
+          className="absolute inset-0 h-full w-full"
+        />
+      )}
+      {/* O véu escuro deixa a letra legível sobre a capa ou o vídeo de fundo. Nas telas de
+          nota e ranking (que têm o próprio véu), a letra some e o fundo aparece por trás. */}
       <div
-        className={`relative flex flex-col gap-3 bg-black/70 ${fullscreen ? 'h-full px-6' : 'p-4'}`}
+        className={`relative flex flex-col gap-3 bg-black/70 ${fullscreen ? 'h-full px-6' : 'p-4'} ${
+          scored?.videoId === item.videoId ? 'invisible' : ''
+        }`}
       >
         <div
           data-testid="player-bar"

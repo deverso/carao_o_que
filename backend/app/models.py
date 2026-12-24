@@ -391,3 +391,21 @@ class VoiceStatus(BaseModel):
     load: float = 0
     # Nota da melodia original para onde a afinação está puxando agora.
     reference: float | None = None
+
+
+BackgroundStatus = Literal["disabled", "idle", "listing", "downloading", "done", "error"]
+
+
+class BackgroundVideo(BaseModel):
+    video_id: str
+    url: str
+
+
+class BackgroundList(BaseModel):
+    """Vídeos de fundo do player (sem som), já baixados e prontos para tocar."""
+
+    videos: list[BackgroundVideo]
+    # Quantos a playlist tem, já sem os excluídos (0 enquanto não listou).
+    total: int
+    status: BackgroundStatus
+    error: str | None = None

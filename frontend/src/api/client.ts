@@ -1,4 +1,5 @@
 import type {
+  BackgroundList,
   HealthResponse,
   Lyrics,
   LyricsOptions,
@@ -59,6 +60,11 @@ export function processTrack(url: string): Promise<TrackStatus> {
 }
 
 /** IP do PC na LAN, para o QR Code da tela do celular. */
+/** Vídeos de fundo já baixados (o backend baixa o resto em segundo plano). */
+export function getBackgrounds(signal?: AbortSignal): Promise<BackgroundList> {
+  return request<BackgroundList>('/api/backgrounds', { signal })
+}
+
 export function getNetworkInfo(signal?: AbortSignal): Promise<NetworkInfo> {
   return request<NetworkInfo>('/api/network', { signal })
 }

@@ -79,7 +79,7 @@ export function RankingScreen({
     <div
       role="dialog"
       aria-label="Ranking"
-      className="k-in absolute inset-0 z-40 flex flex-col items-center justify-center gap-[3vh] bg-black p-6 text-center"
+      className="k-in absolute inset-0 z-40 flex flex-col items-center justify-center gap-[3vh] bg-black/80 p-6 text-center"
     >
       <TimerBar durationMs={SHOW_RANKING_MS} onDone={onNext} />
       <h2 className="text-[4.5vh] font-black text-pink-300">Ranking da noite</h2>
@@ -191,7 +191,7 @@ export function ScoreFlow({
     <div
       role="dialog"
       aria-label="Nota"
-      className="k-in absolute inset-0 z-40 flex flex-col items-center justify-center gap-[2vh] bg-black p-6 text-center"
+      className="k-in absolute inset-0 z-40 flex flex-col items-center justify-center gap-[2vh] bg-black/80 p-6 text-center"
     >
       <TimerBar durationMs={SHOW_SCORE_MS} onDone={showRanking} />
       {singer && result.entry.participant_id && (

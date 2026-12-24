@@ -311,3 +311,37 @@ Registro de decisões relevantes. Mais recentes no fim.
     Letra com tempos (LRC) não espera: o alinhamento por palavra dela continua opcional. Sem o
     alinhador instalado, a letra sem tempos vale como antes. A falha fica só na memória do
     backend: reiniciar tenta de novo, e colar outra letra começa outro job.
+
+## 2026-12-24 — Vídeos de fundo no player
+
+36. **Fundo do player em vídeo, mudo e aleatório.** No lugar da capa parada, o player toca
+    vídeos de uma playlist do YouTube sem copyright, sem som: um vídeo por música, em loop,
+    sorteado a cada música em ordem aleatória (cada rodada embaralha todos menos o último,
+    então nada repete em seguida; cada vídeo começa num ponto sorteado). O loop é para a
+    música pausada, ou mais longa que o vídeo, não deixar o fundo acabar ou trocar no meio. Número 36 porque o 35 pode sair de uma
+    branch ainda aberta que também usou 34.
+    - **Configuração:** `KARAOKE_BACKGROUND_PLAYLIST_URL` (padrão: a playlist
+      `PL4bkoEjjgOo1bXr29WolooAa_DTr3wW1a`, 23 vídeos) e `KARAOKE_BACKGROUND_EXCLUDE` (lista
+      JSON de ids; padrão `["0RJQI3kznHs"]`, o 22º, "Estrelas", 3:33, curto demais). Exclui
+      por id e não pela posição porque a posição muda se o dono da playlist mexer nela.
+      Playlist vazia desliga os fundos. Pasta: `data/backgrounds/` (`KARAOKE_BACKGROUNDS_DIR`).
+    - **Quando baixa:** ao subir o backend, numa thread de fundo, um vídeo por vez, só vídeo
+      (sem áudio), H.264 em MP4 até 720p. Baixa uma vez: o que já está no disco não baixa de
+      novo. Cada vídeo baixa num `.tmp.mp4` e só é renomeado quando termina, então nunca se
+      serve arquivo pela metade; um vídeo que falha não para os outros, ganha uma segunda
+      tentativa no fim da rodada (o YouTube às vezes devolve 403 passageiro) e, se ainda
+      falhar, tenta de novo no próximo início. A lista da playlist fica em `playlist.json`: sem rede, vale a última.
+    - **API:** `GET /api/backgrounds` devolve os já baixados (`videos`, `total`, `status`,
+      `error`) e `GET /api/backgrounds/{id}/video` serve o MP4 (com Range). O player pergunta
+      de novo a cada 60 s enquanto ainda baixa, e os novos entram na rodada seguinte.
+    - **Enquanto nada baixou** (ou com a playlist desligada, ou se todos os arquivos derem
+      erro), fica a capa da música, como antes. A capa continua por baixo do vídeo e aparece
+      enquanto ele carrega.
+    - **Legibilidade e relógio:** o vídeo fica sob o mesmo véu `bg-black/70` que escurecia a
+      capa. É um `<video muted>` separado, sem controles; a letra continua guiada só pelo
+      `<audio>` da música. O componente fica montado entre uma música e outra e só troca o
+      vídeo quando muda a música.
+    - **Nota e ranking:** o fundo vale também nelas. As duas telas passaram de preto sólido
+      para `bg-black/80` e, enquanto aparecem, a letra some (`invisible`), então por trás só
+      fica o vídeo de fundo. A tela final do vídeo de karaokê continua preta.
+    - **Vídeo de karaokê** (`kind: 'video'`) mostra o próprio vídeo, sem fundo.

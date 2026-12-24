@@ -73,6 +73,12 @@ class FakeSeparator:
         return "cpu"
 
 
+@pytest.fixture(autouse=True)
+def _no_background_playlist(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Testes não baixam a playlist de fundo de verdade (test_backgrounds liga com um dublê).
+    monkeypatch.setenv("KARAOKE_BACKGROUND_PLAYLIST_URL", "")
+
+
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
     return Settings(
