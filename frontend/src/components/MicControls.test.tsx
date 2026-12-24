@@ -195,6 +195,8 @@ describe('MicControls', () => {
           sample_rate: 48000,
           exclusive_input: true,
           exclusive_output: false,
+          input_channels: 1,
+          input_levels_db: [],
           note: null,
           level_db: null,
           latency: {

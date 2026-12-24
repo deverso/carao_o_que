@@ -31,9 +31,12 @@ from app.models import (
 log = logging.getLogger(__name__)
 
 REFERENCE_EVERY_S = 0.02
-# A UI lê o estado a cada 50 ms; sem leitura por esse tempo (aba fechada), desliga a voz.
-ABANDONED_AFTER_S = 5.0
-LIVE_FIELDS = ("note", "level_db", "latency", "underruns", "load")
+# A UI lê o estado a cada 50 ms; sem leitura por esse tempo, desliga a voz. Fechar a aba já
+# desliga na hora (DELETE com keepalive); isto é só a rede de segurança. Precisa passar de
+# 1 min: com a janela atrás de outra, o Chrome segura os timers da página (1 por segundo e,
+# depois de 5 min escondida, 1 por minuto), e a voz não pode cair no meio da música.
+ABANDONED_AFTER_S = 90.0
+LIVE_FIELDS = ("note", "level_db", "latency", "underruns", "load", "input_levels_db")
 # Mesmos presets do navegador (frontend/src/mic/engine.ts).
 PRESETS: dict[str, dict[str, float]] = {
     "off": {"reverb": 0.0, "reverb_decay": 1.0, "echo": 0.0},
@@ -64,7 +67,24 @@ def engine_params(params: VoiceParams) -> dict[str, Any]:
         "trim_db": params.trim_db,
         "tune": params.tune,
         "tune_strength": params.tune_strength,
+        "inputs": [i.model_dump() for i in params.inputs],
     }
+
+
+def kill_tree(proc: subprocess.Popen[str]) -> None:
+    """Mata o processo e os filhos. No Windows o python.exe do venv é um lançador que abre o
+    Python de verdade como filho: matar só o lançador deixava o filho segurando o aparelho."""
+    if sys.platform == "win32":
+        subprocess.run(
+            ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+            capture_output=True,
+            check=False,
+        )
+    proc.kill()
+    try:
+        proc.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        log.warning("voz nativa: o processo %s não saiu", proc.pid)
 
 
 class VoiceService:
@@ -78,6 +98,9 @@ class VoiceService:
         self._melody = melody
         self._fake = fake
         self._lock = threading.Lock()
+        # Ligar/desligar um de cada vez: dois "ligar" juntos (página recarregada) criavam um
+        # processo novo sem fechar o anterior, e os dois brigavam pelo aparelho.
+        self._switch = threading.RLock()
         self._proc: subprocess.Popen[str] | None = None
         self._status = VoiceStatus()
         self._ready = threading.Event()
@@ -139,6 +162,10 @@ class VoiceService:
             pass
 
     def start(self, config: VoiceStart, wait_s: float = 5.0) -> VoiceStatus:
+        with self._switch:
+            return self._start(config, wait_s)
+
+    def _start(self, config: VoiceStart, wait_s: float) -> VoiceStatus:
         self.stop()
         with self._lock:
             self._ready.clear()
@@ -168,16 +195,17 @@ class VoiceService:
         return self.status()
 
     def stop(self) -> None:
-        with self._lock:
-            proc, self._proc = self._proc, None
-            self._status = VoiceStatus()
-        if proc is None:
-            return
-        self._send_to(proc, {"cmd": "quit"})
-        try:
-            proc.wait(timeout=2)
-        except subprocess.TimeoutExpired:
-            proc.kill()
+        with self._switch:
+            with self._lock:
+                proc, self._proc = self._proc, None
+                self._status = VoiceStatus()
+            if proc is None:
+                return
+            self._send_to(proc, {"cmd": "quit"})
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                kill_tree(proc)
 
     @staticmethod
     def _send_to(proc: subprocess.Popen[str], message: dict[str, Any]) -> None:

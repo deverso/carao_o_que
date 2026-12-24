@@ -4,6 +4,7 @@ Roda separado do backend para o áudio não disputar o GIL com o servidor (e com
 Conversa por linhas JSON:
 
     stdin  ← {"cmd": "start", "config": {...}} | {"cmd": "params", "params": {...}}
+             (params.inputs = [{"on": bool, "gain_db": float}, ...]: uma por entrada do mic)
              {"cmd": "reference", "midi": 64.0 | null} | {"cmd": "quit"}
     stdout → {"type": "ready", "latency": {...}, ...} | {"type": "status", ...}
              {"type": "error", "message": "..."}
@@ -39,6 +40,21 @@ def emit(message: dict[str, Any]) -> None:
     with _print_lock:
         sys.stdout.write(json.dumps(message) + "\n")
         sys.stdout.flush()
+
+
+MAX_INPUTS = 2
+SILENT_DB = -100.0
+
+
+def input_gains(inputs: list[dict[str, Any]] | None, channels: int) -> np.ndarray:
+    """Ganho de cada entrada do aparelho (interface de 2 canais: Mic 1 = esquerdo, Mic 2 =
+    direito). Entradas desligadas valem 0; sem configuração, todas somam com ganho 1."""
+    gains = np.ones(channels, dtype=np.float32)
+    for i, item in enumerate((inputs or [])[:channels]):
+        on = bool(item.get("on", True))
+        gain_db = float(item.get("gain_db", 0.0))
+        gains[i] = 10 ** (gain_db / 20) if on else 0.0
+    return gains
 
 
 def params_from(data: dict[str, Any] | None) -> VoiceParams:
@@ -110,6 +126,21 @@ class Engine:
         self.callback_load = 0.0
         self.info: dict[str, Any] = {}
         self._fake_thread: threading.Thread | None = None
+        self.channels = 1
+        self.gains = np.ones(1, dtype=np.float32)
+        self._inputs: list[dict[str, Any]] | None = (config.get("params") or {}).get("inputs")
+        # Maior nível de cada entrada desde o último status (antes do ganho, para o medidor).
+        self._peaks = np.full(1, SILENT_DB)
+        self._peaks_lock = threading.Lock()
+
+    def _set_channels(self, channels: int) -> None:
+        self.channels = channels
+        self.gains = input_gains(self._inputs, channels)
+        self._peaks = np.full(channels, SILENT_DB)
+
+    def set_inputs(self, inputs: list[dict[str, Any]] | None) -> None:
+        self._inputs = inputs
+        self.gains = input_gains(inputs, self.channels)
 
     # ------------------------------------------------------------ aparelhos
     @staticmethod
@@ -160,6 +191,14 @@ class Engine:
         raise RuntimeError(f"nenhum aparelho de {'entrada' if kind == 'input' else 'saída'}")
 
     # ------------------------------------------------------------ áudio
+    def _mix(self, frames: np.ndarray) -> np.ndarray:
+        """Bloco (amostras × entradas) → voz mono: soma as entradas com o ganho de cada uma."""
+        rms = np.sqrt(np.mean(frames * frames, axis=0)) + 1e-12
+        levels = 20 * np.log10(rms)
+        with self._peaks_lock:
+            np.maximum(self._peaks, levels, out=self._peaks)
+        return (frames @ self.gains).astype(np.float32, copy=False)
+
     def _process_input(self, mono: np.ndarray) -> None:
         assert self.chain is not None and self.ring is not None
         started = time.perf_counter()
@@ -180,6 +219,7 @@ class Engine:
             sr = 48000
             self.chain = VoiceChain(sr, self.block, params)
             self.ring = Ring(sr, self.block * 2)
+            self._set_channels(MAX_INPUTS)
             self.info = {
                 "mode": "simulado",
                 "input": "seno 220 Hz",
@@ -189,6 +229,7 @@ class Engine:
                 "output_latency_ms": 0.0,
                 "exclusive_input": False,
                 "exclusive_output": False,
+                "input_channels": self.channels,
             }
             self.running = True
             self._fake_thread = threading.Thread(target=self._fake_loop, daemon=True)
@@ -207,17 +248,18 @@ class Engine:
                 f"Microfone em {sr} Hz e fone em {int(out_dev['default_samplerate'])} Hz: "
                 "deixe os dois na mesma taxa (Painel de Som do Windows → Avançado)."
             )
-        in_ch = max(1, min(2, in_dev["max_input_channels"]))
+        in_ch = max(1, min(MAX_INPUTS, in_dev["max_input_channels"]))
         out_ch = max(1, min(2, out_dev["max_output_channels"]))
         self.chain = VoiceChain(sr, self.block, params)
         self.ring = Ring(sr, self.block * 2)
+        self._set_channels(in_ch)
         is_wasapi = "WASAPI" in sd.query_hostapis(in_dev["hostapi"])["name"]
 
         def extra(exclusive: bool) -> Any:
             return sd.WasapiSettings(exclusive=exclusive) if is_wasapi else None
 
         def on_input(indata, frames, _time, status):  # noqa: ANN001
-            self._process_input(indata.mean(axis=1) if indata.shape[1] > 1 else indata[:, 0])
+            self._process_input(self._mix(indata))
 
         def on_output(outdata, frames, _time, status):  # noqa: ANN001
             assert self.ring is not None
@@ -256,6 +298,7 @@ class Engine:
             "output_latency_ms": round(float(ostream.latency) * 1000, 1),
             "exclusive_input": in_excl,
             "exclusive_output": out_excl,
+            "input_channels": in_ch,
         }
 
     def _fake_loop(self) -> None:
@@ -266,7 +309,10 @@ class Engine:
         next_at = time.perf_counter()
         while self.running:
             t = np.arange(n, n + self.block)
-            self._process_input((0.2 * np.sin(2 * np.pi * 220 * t / sr)).astype(np.float32))
+            # Entrada 1: seno de 220 Hz; entrada 2: silêncio (como um mic só ligado).
+            frames = np.zeros((self.block, self.channels), dtype=np.float32)
+            frames[:, 0] = 0.2 * np.sin(2 * np.pi * 220 * t / sr)
+            self._process_input(self._mix(frames))
             self.ring.read(self.block)
             n += self.block
             next_at += period
@@ -288,11 +334,19 @@ class Engine:
         parts["total_ms"] = round(sum(parts.values()), 1)
         return parts
 
+    def input_levels(self) -> list[float]:
+        """Nível de cada entrada desde a última leitura (dBFS) e recomeça a medir."""
+        with self._peaks_lock:
+            levels = [round(max(SILENT_DB, float(v)), 1) for v in self._peaks]
+            self._peaks[:] = SILENT_DB
+        return levels
+
     def status(self) -> dict[str, Any]:
         chain = self.chain
         ring = self.ring
         note = chain.note if chain else None
         return {
+            "input_levels_db": self.input_levels(),
             "type": "status",
             "note": None if note is None or math.isnan(note) else round(note, 2),
             "level_db": round(chain.level_db, 1) if chain else None,
@@ -366,6 +420,8 @@ def main(argv: list[str] | None = None) -> int:
                 emit({"type": "ready", **engine.info, "latency": engine.latency()})
             elif cmd == "params" and engine is not None and engine.chain is not None:
                 engine.chain.apply(params_from(msg.get("params")))
+                if "inputs" in (msg.get("params") or {}):
+                    engine.set_inputs(msg["params"]["inputs"])
             elif cmd == "reference" and engine is not None and engine.chain is not None:
                 midi = msg.get("midi")
                 engine.chain.set_reference(None if midi is None else float(midi))
@@ -387,4 +443,4 @@ if __name__ == "__main__":
     sys.exit(main())
 
 
-__all__ = ["Engine", "Ring", "main"]
+__all__ = ["Engine", "Ring", "input_gains", "main"]

@@ -59,6 +59,15 @@ export function presetById(id: PresetId): EffectPreset {
   return PRESETS.find((p) => p.id === id) ?? PRESETS[0]!
 }
 
+/** Uma entrada da interface no modo nativo: liga/desliga e volume próprio. */
+export interface NativeInput {
+  on: boolean
+  /** Ganho em dB sobre o sinal da interface (−12 a +12). */
+  gainDb: number
+}
+
+export const INPUT_GAIN_LIMIT_DB = 12
+
 export interface MicSettings {
   /** Microfone ligado (a voz sai pelas caixas). */
   enabled: boolean
@@ -91,6 +100,8 @@ export interface MicSettings {
   nativeExclusiveOutput: boolean
   /** Tamanho do bloco de áudio nativo, em amostras (menor = menos atraso, mais CPU). */
   nativeBlock: number
+  /** Entradas do aparelho no modo nativo: [Mic 1 (esquerdo), Mic 2 (direito)]. */
+  nativeInputs: [NativeInput, NativeInput]
 }
 
 export const NATIVE_BLOCKS = [128, 256, 512] as const
@@ -112,6 +123,26 @@ export const DEFAULT_SETTINGS: MicSettings = {
   nativeExclusiveInput: true,
   nativeExclusiveOutput: false,
   nativeBlock: 256,
+  nativeInputs: [
+    { on: true, gainDb: 0 },
+    { on: true, gainDb: 0 },
+  ],
+}
+
+function loadInputs(raw: unknown): [NativeInput, NativeInput] {
+  const list = Array.isArray(raw) ? raw : []
+  const one = (value: unknown, fallback: NativeInput): NativeInput => {
+    const v = (value ?? {}) as Partial<Record<keyof NativeInput, unknown>>
+    return {
+      on: typeof v.on === 'boolean' ? v.on : fallback.on,
+      gainDb:
+        typeof v.gainDb === 'number' && Number.isFinite(v.gainDb)
+          ? Math.min(INPUT_GAIN_LIMIT_DB, Math.max(-INPUT_GAIN_LIMIT_DB, v.gainDb))
+          : fallback.gainDb,
+    }
+  }
+  const [a, b] = DEFAULT_SETTINGS.nativeInputs
+  return [one(list[0], a), one(list[1], b)]
 }
 
 export const SETTINGS_KEY = 'cara-o-que:mic'
@@ -150,6 +181,7 @@ export function loadSettings(storage: Storage = localStorage): MicSettings {
     nativeBlock: (NATIVE_BLOCKS as readonly unknown[]).includes(raw.nativeBlock)
       ? (raw.nativeBlock as number)
       : d.nativeBlock,
+    nativeInputs: loadInputs(raw.nativeInputs),
   }
 }
 

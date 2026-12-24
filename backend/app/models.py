@@ -315,6 +315,13 @@ class VoiceDevices(BaseModel):
     devices: list[VoiceDevice] = []
 
 
+class VoiceInput(BaseModel):
+    """Uma entrada do aparelho no modo nativo (interface de 2 canais: Mic 1 = esquerdo)."""
+
+    on: bool = True
+    gain_db: float = Field(default=0, ge=-24, le=24)
+
+
 class VoiceParams(BaseModel):
     """Efeitos da voz no caminho nativo (os mesmos da UI do navegador)."""
 
@@ -325,6 +332,10 @@ class VoiceParams(BaseModel):
     trim_db: float = Field(default=0, ge=-24, le=24)
     tune: bool = True
     tune_strength: float = Field(default=0.4, ge=0, le=1)
+    # Entradas do aparelho somadas na voz, na ordem dos canais (sobram as que ele não tem).
+    inputs: list[VoiceInput] = Field(
+        default_factory=lambda: [VoiceInput(), VoiceInput()], max_length=2
+    )
 
 
 class VoiceStart(BaseModel):
@@ -357,6 +368,10 @@ class VoiceStatus(BaseModel):
     sample_rate: int | None = None
     exclusive_input: bool = False
     exclusive_output: bool = False
+    # Quantas entradas o mic aberto tem (2 numa interface de 2 canais).
+    input_channels: int | None = None
+    # Nível de cada entrada (dBFS, antes do ganho), para os medidores de Mic 1 / Mic 2.
+    input_levels_db: list[float] = []
     # Nota cantada (MIDI, antes da afinação) para a pontuação; None em silêncio.
     note: float | None = None
     level_db: float | None = None

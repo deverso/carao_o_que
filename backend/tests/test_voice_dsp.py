@@ -165,3 +165,25 @@ def test_ring_keeps_target_between_devices() -> None:
     # Fone mais rápido: corta, conta e espera encher de novo.
     ring.read(512)
     assert ring.underruns == 1 and ring.priming
+
+
+def test_input_gains_mix_each_channel() -> None:
+    from app.voice.engine import Engine, input_gains
+
+    assert input_gains(None, 2).tolist() == [1.0, 1.0]
+    gains = input_gains([{"on": True, "gain_db": 6.0}, {"on": False, "gain_db": 0.0}], 2)
+    assert gains[0] == pytest.approx(1.995, abs=0.01) and gains[1] == 0.0
+    # Aparelho de 1 canal: a configuração da entrada 2 sobra.
+    assert input_gains([{"on": True, "gain_db": 0.0}, {"on": True, "gain_db": 0.0}], 1).shape == (
+        1,
+    )
+
+    engine = Engine({"params": {"inputs": [{"on": True}, {"on": False}]}})
+    engine._set_channels(2)
+    frames = np.zeros((256, 2), dtype=np.float32)
+    frames[:, 0] = 0.5
+    frames[:, 1] = 0.25
+    mono = engine._mix(frames)
+    assert np.allclose(mono, 0.5)  # só o Mic 1, sem ser dividido pela média
+    assert engine.input_levels() == pytest.approx([-6.0, -12.0], abs=0.1)
+    assert engine.input_levels() == [-100.0, -100.0]  # recomeça a medir a cada leitura

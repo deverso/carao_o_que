@@ -1,5 +1,6 @@
 import { NATIVE_BLOCKS } from '../mic/settings'
 import type { MicControl } from '../mic/useMic'
+import { NativeInputs } from './NativeInputs'
 
 /** Escolha de aparelhos e modo do retorno de voz nativo (aparece com o modo ligado). */
 export function NativeVoiceControls({ mic }: { mic: MicControl }) {
@@ -103,6 +104,7 @@ export function NativeVoiceControls({ mic }: { mic: MicControl }) {
           {latency ? ` · atraso estimado ${latency.total_ms.toFixed(1).replace('.', ',')} ms` : ''}
         </p>
       )}
+      {settings.enabled && status?.state === 'running' && <NativeInputs mic={mic} />}
       {settings.enabled && status?.state === 'error' && (
         <p role="alert" className="text-xs text-red-300">
           {status.error ?? 'O áudio nativo parou.'}

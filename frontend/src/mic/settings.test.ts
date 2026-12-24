@@ -93,3 +93,31 @@ describe('afinação suave nas configurações', () => {
     expect(loadSettings().tuneStrength).toBe(0.4)
   })
 })
+
+describe('entradas do modo nativo', () => {
+  it('guarda Mic 1 e Mic 2 e limita o ganho', () => {
+    const storage = new Map<string, string>()
+    const fake = {
+      getItem: (k: string) => storage.get(k) ?? null,
+      setItem: (k: string, v: string) => void storage.set(k, v),
+    } as unknown as Storage
+    fake.setItem(
+      SETTINGS_KEY,
+      JSON.stringify({
+        nativeInputs: [
+          { on: false, gainDb: 40 },
+          { on: 'sim', gainDb: -3 },
+        ],
+      }),
+    )
+    expect(loadSettings(fake).nativeInputs).toEqual([
+      { on: false, gainDb: 12 },
+      { on: true, gainDb: -3 },
+    ])
+  })
+
+  it('usa as duas entradas ligadas por padrão', () => {
+    const empty = { getItem: () => null } as unknown as Storage
+    expect(loadSettings(empty).nativeInputs).toEqual(DEFAULT_SETTINGS.nativeInputs)
+  })
+})
