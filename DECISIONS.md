@@ -294,3 +294,20 @@ Registro de decisões relevantes. Mais recentes no fim.
     nos dois lugares em que já estava: na fila do PC (a marca "sem letra — pesquisar" abre a
     lista) e na fila do celular (`/remote`, botão "Pesquisar letra" e aviso de que a música é
     pulada). Não há uma tela `/sync` separada: o celular é o `/remote`.
+
+## 2026-12-24 — Letra colada só entra na vez depois de alinhada
+
+34. **Letra sem tempos alinha em segundo plano e a fila espera.** Colar a letra em texto
+    (sem tempos) dispara o alinhamento da letra inteira sobre a voz separada (`align_full`).
+    Ele falhava sempre em músicas inteiras: no caminho de volta do Viterbi, `s -= back[t, s]`
+    com `back` em `int8` vira `int8` no NumPy 2 e estoura acima de 127 estados (uma música tem
+    milhares), então a tela ficava parada em "alinhando palavras…" e depois só com o texto.
+    Corrigido com `int(...)` e um teste com 601 estados.
+    Agora a consulta da fila também dispara esse alinhamento (o mesmo job que a tela da letra
+    dispara, um por letra, com início atômico) e `lyrics_status` ganhou `aligning` (alinhando
+    em segundo plano) e `align_failed` (não alinhou). As duas são puladas como `missing`: a
+    música fica no lugar, marcada "alinhando letra…" ou "letra sem tempo — pesquisar", e
+    entra na vez quando o alinhamento termina (`found`), sem ninguém precisar ficar na tela.
+    Letra com tempos (LRC) não espera: o alinhamento por palavra dela continua opcional. Sem o
+    alinhador instalado, a letra sem tempos vale como antes. A falha fica só na memória do
+    backend: reiniciar tenta de novo, e colar outra letra começa outro job.

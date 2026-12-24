@@ -63,7 +63,9 @@ class ProcessRequest(BaseModel):
     url: str = Field(min_length=1)
 
 
-LyricsStatus = Literal["found", "missing", "pending", "not_needed"]
+# "aligning": letra colada sem tempos, sendo alinhada à voz em segundo plano;
+# "align_failed": o alinhamento não deu certo. A fila do PC pula as duas, como "missing".
+LyricsStatus = Literal["found", "missing", "pending", "aligning", "align_failed", "not_needed"]
 
 
 class QueueItem(BaseModel):

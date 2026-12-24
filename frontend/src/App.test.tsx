@@ -264,7 +264,11 @@ describe('anúncio da próxima música', () => {
     expect(spoken).toHaveLength(0)
   })
 
-  it('pula a música sem letra e anuncia a que vai tocar', async () => {
+  it.each([
+    ['sem letra', 'missing', 'sem letra — pesquisar'],
+    ['com a letra colada ainda alinhando', 'aligning', 'alinhando letra…'],
+    ['com a letra colada que não alinhou', 'align_failed', 'letra sem tempo — pesquisar'],
+  ] as const)('pula a música %s e anuncia a que vai tocar', async (_, status, badge) => {
     const { queue, spoken } = setup()
     const SKIPPED = 'NOLYRICS001'
     queue.items.splice(1, 0, {
@@ -280,16 +284,14 @@ describe('anúncio da próxima música', () => {
       const snapshot = queue.items.map((item) => ({
         ...item,
         track: queue.track(item.video_id),
-        lyrics_status: item.video_id === SKIPPED ? 'missing' : 'found',
+        lyrics_status: item.video_id === SKIPPED ? status : 'found',
       }))
       return json({ version: queue.version, items: snapshot })
     }
     render(<App />)
     const list = await screen.findByRole('list', { name: 'Fila de músicas' })
-    // A música sem letra continua na fila, com o atalho para pesquisar.
-    expect(
-      await within(list).findByRole('button', { name: 'sem letra — pesquisar' }),
-    ).toBeInTheDocument()
+    // A música continua na fila, marcada (com o atalho para pesquisar, se precisar).
+    expect(await within(list).findByText(badge)).toBeInTheDocument()
 
     await playFirstAndFinish()
     await vi.waitFor(() => expect(spoken).toHaveLength(1))

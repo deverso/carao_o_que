@@ -1,5 +1,5 @@
 import type { JobStatus, TrackKind } from '../api/types'
-import { lacksLyrics, type QueueItem } from '../queue/queue'
+import { isAligningLyrics, lacksLyrics, type QueueItem } from '../queue/queue'
 import { LyricsPicker } from './LyricsPicker'
 
 const STATUS_LABEL: Record<JobStatus, string> = {
@@ -92,13 +92,23 @@ export function QueueList({
                         title="A fila pula esta música até ela ter letra"
                         className="rounded bg-rose-900 px-1.5 py-0.5 text-rose-100 hover:bg-rose-800"
                       >
-                        sem letra — pesquisar
+                        {item.lyricsStatus === 'align_failed'
+                          ? 'letra sem tempo — pesquisar'
+                          : 'sem letra — pesquisar'}
                       </button>
                     ) : (
                       <span className="rounded bg-rose-900 px-1.5 py-0.5 text-rose-100">
-                        sem letra
+                        {item.lyricsStatus === 'align_failed' ? 'letra sem tempo' : 'sem letra'}
                       </span>
                     ))}
+                  {isAligningLyrics(item) && (
+                    <span
+                      title="A letra colada está sendo alinhada à voz; a fila pula esta música até terminar"
+                      className="rounded bg-amber-900 px-1.5 py-0.5 text-amber-100"
+                    >
+                      alinhando letra…
+                    </span>
+                  )}
                   {isVideo && (
                     <span className="rounded bg-amber-900 px-1.5 py-0.5 text-amber-200">
                       vídeo de karaokê

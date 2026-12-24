@@ -6,7 +6,7 @@ import { NowPlayingLyrics } from '../components/NowPlayingLyrics'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { formatDuration } from '../lib/format'
 import { useParticipant } from '../participant/context'
-import { lacksLyrics } from '../queue/queue'
+import { isAligningLyrics, lacksLyrics } from '../queue/queue'
 import { useQueue } from '../queue/useQueue'
 
 const MIN_QUERY_LENGTH = 2
@@ -311,7 +311,14 @@ export default function RemotePage({ debounceMs = 350, pollMs = 1500 }: Props) {
                       </p>
                       {lacksLyrics(item) && (
                         <p className="mt-1 text-xs text-rose-300">
-                          Sem letra: fica na fila, mas é pulada até alguém pesquisar a letra.
+                          {item.lyricsStatus === 'align_failed'
+                            ? 'A letra não sincronizou com a voz: fica na fila, mas é pulada até alguém pesquisar outra letra.'
+                            : 'Sem letra: fica na fila, mas é pulada até alguém pesquisar a letra.'}
+                        </p>
+                      )}
+                      {isAligningLyrics(item) && (
+                        <p className="mt-1 text-xs text-amber-300">
+                          Sincronizando a letra com a voz: a música entra na vez quando terminar.
                         </p>
                       )}
                       {progress != null && (

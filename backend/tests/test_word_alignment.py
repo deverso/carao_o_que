@@ -65,6 +65,17 @@ def test_ctc_viterbi_finds_tokens_and_handles_repeats():
     assert ctc_viterbi(lp[:2], [1, 2, 2], blank=0) is None  # curto demais
 
 
+def test_ctc_viterbi_handles_long_lyrics():
+    # Letra inteira colada sem tempos: milhares de estados. O caminho de volta estourava int8.
+    targets = [1 + (i % 3) for i in range(300)]  # 601 estados, sem tokens repetidos seguidos
+    seq = [t for tok in targets for t in (0, tok)] + [0]
+    lp = np.full((len(seq), 4), -10.0, dtype=np.float32)
+    lp[np.arange(len(seq)), seq] = -0.1
+    path = ctc_viterbi(lp, targets, blank=0)
+    assert path is not None
+    assert [int(k) for k in path if k >= 0] == list(range(300))
+
+
 def test_align_line_finds_words_even_if_lrc_time_is_off():
     # Voz canta "doente de amor" a partir de 31,0 s; LRC diz 14,25 s; offset −15,75 s
     # (esperado 30,0 s): o alinhamento acha o tempo real dentro da janela.
@@ -224,3 +235,59 @@ def test_match_score_prefers_the_lyrics_that_are_sung():
     bad = match_score(samples, wrong, 0, FakeAligner())
     assert good > -1
     assert bad < good - 3
+
+
+def _plain_setup(tmp_path, vocals_loader, aligner_factory=FakeAligner):
+    cache = TrackCache(tmp_path)
+    cache.ensure_dir(VID)
+    (cache.dir_for(VID) / "instrumental.wav").write_bytes(b"x")
+    meta = TrackMetadata(video_id=VID, title="A - B", source_url=canonical_url(VID))
+    cache.save(meta)
+
+    class Vocals:
+        def segments(self, vid):
+            return [(3_000, 3_700), (9_000, 9_200)]
+
+    align = WordAlignmentService(cache, vocals_loader, aligner_factory=aligner_factory)
+    align.enabled = True
+    return LyricsService(cache, LrclibClient.__new__(LrclibClient), Vocals(), align), meta
+
+
+def _wait_status(svc, meta, until):
+    status = None
+    for _ in range(300):
+        status = svc.status(VID, meta)
+        if status in until:
+            return status
+        threading.Event().wait(0.01)
+    return status
+
+
+async def test_pasted_plain_lyrics_stay_aligning_in_queue_until_ready(tmp_path):
+    # A fila só libera a letra colada sem tempos quando o alinhamento termina.
+    audio = render([(3_000, "oi"), (3_300, "tchau"), (9_000, "ola")], 12_000)
+    gate = threading.Event()
+
+    class Slow(FakeAligner):
+        def __init__(self):
+            gate.wait(5)
+
+    svc, meta = _plain_setup(tmp_path, lambda vid: audio, Slow)
+    await svc.save_manual(VID, "oi tchau\n\nola", "text")
+    assert svc.status(VID, meta) == "aligning"  # alinha em segundo plano, sem esperar
+    gate.set()
+    assert _wait_status(svc, meta, {"found", "align_failed"}) == "found"
+    lyrics = await svc.get(VID, meta)
+    assert lyrics.synced and lyrics.word_timing == "aligned"
+
+
+async def test_failed_alignment_keeps_track_out_of_queue(tmp_path):
+    svc, meta = _plain_setup(tmp_path, lambda vid: None)  # sem faixa de voz: falha
+    await svc.save_manual(VID, "oi tchau\n\nola", "text")
+    assert _wait_status(svc, meta, {"found", "align_failed"}) == "align_failed"
+
+
+async def test_synced_lyrics_do_not_wait_for_alignment(tmp_path):
+    svc, meta = _plain_setup(tmp_path, lambda vid: None)
+    await svc.save_manual(VID, "[00:03.00]oi tchau\n[00:09.00]ola", "auto")
+    assert svc.status(VID, meta) == "found"

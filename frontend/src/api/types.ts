@@ -139,15 +139,19 @@ export interface QueueEntry {
   /** Quem pediu a música pelo celular (perfil); ausente/null se veio do PC. */
   participant_id?: string | null
   track: TrackStatus | null
-  /** Letra da faixa pronta; null enquanto ela não está pronta. A fila do PC pula "missing". */
+  /** Letra da faixa pronta; null enquanto ela não está pronta. A fila do PC pula "missing",
+   * "aligning" e "align_failed". */
   lyrics_status?: LyricsStatus | null
 }
 
 /**
  * "found": tem letra; "missing": o LRCLIB não achou (alguém precisa pesquisar);
- * "pending": ainda buscando; "not_needed": vídeo de karaokê.
+ * "pending": ainda buscando; "aligning": letra colada sem tempos sendo alinhada à voz em
+ * segundo plano; "align_failed": o alinhamento falhou (precisa de outra letra);
+ * "not_needed": vídeo de karaokê.
  */
-export type LyricsStatus = 'found' | 'missing' | 'pending' | 'not_needed'
+export type LyricsStatus =
+  'found' | 'missing' | 'pending' | 'aligning' | 'align_failed' | 'not_needed'
 
 export interface QueueResponse {
   /** Cresce a cada mudança na fila. */

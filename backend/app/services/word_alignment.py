@@ -155,7 +155,8 @@ def ctc_viterbi(log_probs: np.ndarray, targets: list[int], blank: int) -> np.nda
     s = last
     for t in range(frames - 1, -1, -1):
         path[t] = s
-        s -= back[t, s]
+        # int(): com NumPy 2, int − int8 vira int8 e estoura em letras com mais de 127 estados.
+        s -= int(back[t, s])
     return np.where(path % 2 == 1, (path - 1) // 2, -1)
 
 
@@ -339,6 +340,8 @@ class WordAlignmentService:
         self._lock = threading.Lock()
         self._running: set[str] = set()
         self._failed: dict[str, str] = {}
+        # A fila e a tela da letra chamam start() ao mesmo tempo: um job por letra.
+        self._jobs = threading.Lock()
         self.enabled = alignment_available()
 
     def cached(self, video_id: str, key: str) -> list[list[TimedWord] | None] | None:
@@ -368,11 +371,12 @@ class WordAlignmentService:
         if not self.enabled:
             return None
         key = lyrics_key(lines, offset_ms)
-        current = self.status(video_id, key)
-        if current is not None:
-            return current
         job = f"{video_id}:{key}"
-        self._running.add(job)
+        with self._jobs:
+            current = self.status(video_id, key)
+            if current is not None:
+                return current
+            self._running.add(job)
         thread = threading.Thread(
             target=self._run, args=(video_id, key, lines, offset_ms, full), daemon=True
         )
