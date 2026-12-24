@@ -132,10 +132,17 @@ async def delete_lyrics(video_id: str, services: ServicesDep) -> None:
 
 
 @router.get("/{video_id}/lyrics/options", response_model=LyricsOptions)
-async def lyrics_options(video_id: str, services: ServicesDep) -> LyricsOptions:
+async def lyrics_options(
+    video_id: str,
+    services: ServicesDep,
+    q: Annotated[
+        str | None,
+        Query(max_length=200, description="pesquisa da pessoa no lugar do título do vídeo"),
+    ] = None,
+) -> LyricsOptions:
     """Letras disponíveis no LRCLIB para escolher a versão certa."""
     meta = _metadata(services, _check_id(video_id))
-    return await services.lyrics.options(video_id, meta)
+    return await services.lyrics.options(video_id, meta, q)
 
 
 @router.put("/{video_id}/lyrics/lrclib/{lrclib_id}", response_model=Lyrics)

@@ -10,11 +10,12 @@ import logging
 import os
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 from pydantic import BaseModel
 
-from app.models import QueueItem, QueueResponse
+from app.models import LyricsStatus, QueueItem, QueueResponse, TrackMetadata
 from app.services.jobs import JobManager
 from app.services.youtube import extract_video_id
 
@@ -44,9 +45,16 @@ class QueueNotFound(KeyError):
 
 
 class QueueService:
-    def __init__(self, path: Path, jobs: JobManager) -> None:
+    def __init__(
+        self,
+        path: Path,
+        jobs: JobManager,
+        lyrics_status: Callable[[str, TrackMetadata], LyricsStatus] | None = None,
+    ) -> None:
         self.path = path
         self.jobs = jobs
+        # Diz se a faixa pronta tem letra (a fila do PC pula as que não têm).
+        self.lyrics_status = lyrics_status
         self._lock = threading.Lock()
         self._state = self._load()
 
@@ -94,7 +102,13 @@ class QueueService:
                     track, _ = self.jobs.submit(entry.url)
                 except Exception:  # noqa: BLE001 - URL antiga inválida não derruba a fila
                     log.exception("não foi possível reenviar %s", entry.video_id)
-            items.append(QueueItem(**entry.model_dump(), track=track))
+            lyrics = None
+            if self.lyrics_status and track and track.status == "ready" and track.metadata:
+                try:
+                    lyrics = self.lyrics_status(entry.video_id, track.metadata)
+                except Exception:  # noqa: BLE001 - cache ilegível não derruba a fila
+                    log.exception("letra de %s ilegível", entry.video_id)
+            items.append(QueueItem(**entry.model_dump(), track=track, lyrics_status=lyrics))
         return QueueResponse(version=version, items=items)
 
     def item(self, video_id: str) -> QueueItem:

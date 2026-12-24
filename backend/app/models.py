@@ -63,6 +63,9 @@ class ProcessRequest(BaseModel):
     url: str = Field(min_length=1)
 
 
+LyricsStatus = Literal["found", "missing", "pending", "not_needed"]
+
+
 class QueueItem(BaseModel):
     video_id: str
     # URL original, usada para reprocessar se o job se perder (backend reiniciado).
@@ -72,6 +75,10 @@ class QueueItem(BaseModel):
     participant_id: str | None = None
     # Status atual do processamento; None se o backend ainda não conhece a faixa.
     track: TrackStatus | None = None
+    # Letra da faixa pronta: "found", "missing" (LRCLIB não achou: a fila pula até alguém
+    # escolher uma), "pending" (ainda buscando) ou "not_needed" (vídeo de karaokê).
+    # None enquanto a faixa não está pronta.
+    lyrics_status: LyricsStatus | None = None
 
 
 class QueueResponse(BaseModel):

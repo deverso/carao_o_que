@@ -1,5 +1,5 @@
 import type { JobStatus, TrackKind } from '../api/types'
-import type { QueueItem } from '../queue/queue'
+import { lacksLyrics, type QueueItem } from '../queue/queue'
 import { LyricsPicker } from './LyricsPicker'
 
 const STATUS_LABEL: Record<JobStatus, string> = {
@@ -83,6 +83,22 @@ export function QueueList({
                       ? ` ${Math.round(progress * 100)}%`
                       : ''}
                   </span>
+                  {lacksLyrics(item) &&
+                    (onToggleLyrics ? (
+                      <button
+                        type="button"
+                        aria-expanded={lyricsOpenId === item.videoId}
+                        onClick={() => onToggleLyrics(item.videoId)}
+                        title="A fila pula esta música até ela ter letra"
+                        className="rounded bg-rose-900 px-1.5 py-0.5 text-rose-100 hover:bg-rose-800"
+                      >
+                        sem letra — pesquisar
+                      </button>
+                    ) : (
+                      <span className="rounded bg-rose-900 px-1.5 py-0.5 text-rose-100">
+                        sem letra
+                      </span>
+                    ))}
                   {isVideo && (
                     <span className="rounded bg-amber-900 px-1.5 py-0.5 text-amber-200">
                       vídeo de karaokê
@@ -116,7 +132,7 @@ export function QueueList({
                     {isVideo ? 'Separar voz' : 'É karaokê'}
                   </button>
                 )}
-                {onToggleLyrics && status !== 'error' && !isVideo && (
+                {onToggleLyrics && status !== 'error' && !isVideo && !lacksLyrics(item) && (
                   <button
                     type="button"
                     aria-expanded={lyricsOpenId === item.videoId}

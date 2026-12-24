@@ -110,3 +110,33 @@ def test_options_limited_to_best_keeping_the_one_in_use(tmp_path, monkeypatch):
         opts = client.get(url).json()["options"]
         assert [o["lrclib_id"] for o in opts] == [2, 3]
         assert opts[1]["selected"] is True
+
+
+def test_options_with_query_typed_by_person(tmp_path):
+    seen: list[str] = []
+
+    def recording(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/search":
+            seen.append(request.url.params["q"])
+        return handler(request)
+
+    settings = Settings(
+        cache_dir=tmp_path, lrclib_base_url="https://lrclib.test", word_alignment=False
+    )
+    services = build_services(
+        settings,
+        downloader=FakeDownloader(),
+        separator=FakeSeparator(),
+        lrclib=LrclibClient(settings, transport=httpx.MockTransport(recording)),
+    )
+    with TestClient(create_app(settings, services)) as client:
+        client.post("/api/tracks/process", json={"url": URL})
+        url = f"/api/tracks/{VIDEO_ID}/lyrics/options"
+        body = client.get(url, params={"q": "  Rick Astley Never Gonna  "}).json()
+        assert body["query"] == "Rick Astley Never Gonna"
+        assert seen[-1] == "Rick Astley Never Gonna"
+        assert len(body["options"]) == 4
+        # Vazio volta a usar o título do vídeo.
+        assert client.get(url, params={"q": " "}).json()["query"] != ""
+        assert seen[-1] != " "
+        assert client.get(url, params={"q": "x" * 201}).status_code == 422

@@ -5,6 +5,7 @@ import { IDLE_AFTER_MS } from '../hooks/useActivity'
 import type { QueueItem } from '../queue/queue'
 import { json, stubFetch } from '../test/api'
 import { SHOW_END_MS } from './EndScreen'
+import { SHOW_SCORE_MS } from './ScoreScreens'
 import { Preview } from './Preview'
 
 const ID = 'dQw4w9WgXcQ'
@@ -215,5 +216,141 @@ describe('Preview — QR Code em tela cheia', () => {
     expect(await screen.findByTitle('QR Code para escolher músicas no celular')).toBeInTheDocument()
     expect(screen.getByText('Escolha sua música')).toBeInTheDocument()
     expect(screen.queryByText(/Aponte a câmera/)).toBeNull()
+  })
+
+  describe('próxima música no canto e anúncio', () => {
+    const NEXT = 'NEXTvideo01'
+    const nextItem: QueueItem = {
+      videoId: NEXT,
+      url: 'n',
+      participantId: 'p2',
+      track: {
+        ...item.track!,
+        video_id: NEXT,
+        metadata: {
+          video_id: NEXT,
+          title: 'Chitãozinho & Xororó - Evidências',
+          artist: null,
+          track: 'Evidências',
+          channel: null,
+          duration_s: 280,
+          source_url: '',
+        },
+      },
+    }
+    const ana = { id: 'p2', name: 'Ana', created_at: 0, updated_at: 0, photo_url: null }
+
+    function stubScoring() {
+      stubFetch((url, init) => {
+        if (url === '/api/participants/p2') return json(ana)
+        if (url === '/api/scores' && init?.method === 'POST')
+          return json(
+            {
+              entry: {
+                id: 'e',
+                video_id: ID,
+                title: 't',
+                participant_id: null,
+                score: 80,
+                created_at: 0,
+              },
+              position: 1,
+              ranking: [],
+            },
+            201,
+          )
+        return json(lyrics)
+      })
+    }
+
+    async function endWithScore(container: HTMLElement) {
+      const audio = container.querySelector('audio')!
+      Object.defineProperty(audio, 'duration', { configurable: true, value: 200 })
+      audio.play = () => Promise.resolve()
+      fireEvent.click(screen.getByRole('button', { name: 'DEBUG: fim + nota' }))
+      fireEvent.ended(audio)
+      await act(() => vi.advanceTimersByTimeAsync(10))
+    }
+
+    it('na nota e no ranking mostra a próxima e quem canta; anuncia quando o ranking aparece', async () => {
+      stubScoring()
+      const onAnnounceNext = vi.fn()
+      const { container } = render(
+        <Preview item={item} nextItem={nextItem} onAnnounceNext={onAnnounceNext} />,
+      )
+      expect(screen.queryByRole('complementary', { name: 'Próxima música' })).toBeNull()
+      await endWithScore(container)
+
+      const corner = screen.getByRole('complementary', { name: 'Próxima música' })
+      expect(corner).toHaveTextContent('Evidências')
+      expect(corner).toHaveTextContent('Canta: Ana')
+      expect(onAnnounceNext).not.toHaveBeenCalled()
+
+      await act(() => vi.advanceTimersByTimeAsync(SHOW_SCORE_MS))
+      expect(screen.getByRole('dialog', { name: 'Ranking' })).toBeInTheDocument()
+      expect(screen.getByRole('complementary', { name: 'Próxima música' })).toBeInTheDocument()
+      expect(onAnnounceNext).toHaveBeenCalledTimes(1)
+    })
+
+    it('"Ficar nesta música" corta o anúncio e o canto volta ao normal', async () => {
+      stubScoring()
+      const onCancelAnnounce = vi.fn()
+      const onFinished = vi.fn()
+      const { container } = render(
+        <Preview
+          item={item}
+          nextItem={nextItem}
+          onAnnounceNext={() => {}}
+          onCancelAnnounce={onCancelAnnounce}
+          onFinished={onFinished}
+        />,
+      )
+      await endWithScore(container)
+      await act(() => vi.advanceTimersByTimeAsync(SHOW_SCORE_MS))
+      fireEvent.click(screen.getByRole('button', { name: 'Ficar nesta música' }))
+      expect(onCancelAnnounce).toHaveBeenCalledTimes(1)
+      expect(onFinished).not.toHaveBeenCalled()
+      expect(screen.queryByRole('complementary', { name: 'Próxima música' })).toBeNull()
+    })
+
+    it('sem próxima na fila, não mostra o canto', async () => {
+      stubScoring()
+      const { container } = render(<Preview item={item} onAnnounceNext={() => {}} />)
+      await endWithScore(container)
+      expect(screen.getByRole('dialog', { name: 'Nota' })).toBeInTheDocument()
+      expect(screen.queryByRole('complementary', { name: 'Próxima música' })).toBeNull()
+    })
+
+    it('vídeo de karaokê: anuncia e mostra a próxima na tela final', async () => {
+      stubScoring()
+      const onAnnounceNext = vi.fn()
+      const video: QueueItem = {
+        ...item,
+        track: { ...item.track!, audio_url: null, video_url: `/api/tracks/${ID}/video` },
+      }
+      const { container } = render(
+        <Preview item={video} nextItem={nextItem} onAnnounceNext={onAnnounceNext} />,
+      )
+      fireEvent.ended(container.querySelector('video')!)
+      await act(() => vi.advanceTimersByTimeAsync(10))
+      expect(onAnnounceNext).toHaveBeenCalledTimes(1)
+      expect(screen.getByRole('complementary', { name: 'Próxima música' })).toHaveTextContent(
+        'Canta: Ana',
+      )
+    })
+
+    it('sem nota, anuncia na hora em que a fila anda', () => {
+      const calls: string[] = []
+      const { container } = render(
+        <Preview
+          item={item}
+          nextItem={nextItem}
+          onAnnounceNext={() => calls.push('anuncia')}
+          onFinished={() => calls.push('anda')}
+        />,
+      )
+      fireEvent.ended(container.querySelector('audio')!)
+      expect(calls).toEqual(['anuncia', 'anda'])
+    })
   })
 })

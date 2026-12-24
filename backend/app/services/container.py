@@ -63,7 +63,7 @@ def build_services(
     jobs.on_ready.append(loudness.on_ready)  # mede o volume para nivelar as músicas
     melody = MelodyService(cache, vocals.vocals)
     jobs.on_ready.append(melody.on_ready)  # melodia da voz original, para a pontuação
-    queue = QueueService(settings.cache_dir / QUEUE_FILE, jobs)
+    queue = QueueService(settings.cache_dir / QUEUE_FILE, jobs, lyrics.status)
     participants = ParticipantService(settings.resolved_participants_dir)
     playback = PlaybackService()
     return Services(

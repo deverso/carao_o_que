@@ -18,6 +18,7 @@ import { EndScreen } from './EndScreen'
 import { FeedbackBadge, ScoreFlow } from './ScoreScreens'
 import { LyricsView } from './LyricsView'
 import { MicControls } from './MicControls'
+import { NextUpCorner } from './NextUp'
 
 /** Vídeo que já é karaokê: toca como está (o celular só sabe o que está tocando). */
 function KaraokeVideo({
@@ -59,11 +60,20 @@ export function Preview({
   item,
   lyricsRevision = 0,
   onFinished,
+  nextItem = null,
+  onAnnounceNext,
+  onCancelAnnounce,
 }: {
   item: QueueItem
   lyricsRevision?: number
   /** A música e as telas finais acabaram: chama a próxima da fila. */
   onFinished?: () => void
+  /** A próxima da fila (aparece no canto das telas de nota e ranking). */
+  nextItem?: QueueItem | null
+  /** Hora de anunciar a próxima música (ranking, tela final ou fila andando sem tela). */
+  onAnnounceNext?: () => void
+  /** "Ficar nesta música": a próxima pessoa não vai mais ser chamada agora. */
+  onCancelAnnounce?: () => void
 }) {
   const sectionRef = useRef<HTMLElement>(null)
   const audioRef = useRef<HTMLAudioElement>(null)
@@ -120,13 +130,24 @@ export function Preview({
     const summary = debugScore !== null ? { score: debugScore } : scoring.summary() // DEBUG
     // Sem nota (microfone desligado): vai direto para a próxima.
     if (summary?.score == null) {
-      onFinished?.()
+      advanceWithoutScreen()
       return
     }
     const videoId = item.videoId
     postScore(videoId, summary.score, item.participantId)
       .then((result) => setScored({ videoId, result }))
-      .catch(() => onFinished?.()) // backend fora: sem ranking, segue a fila
+      .catch(advanceWithoutScreen) // backend fora: sem ranking, segue a fila
+  }
+
+  // Sem tela de nota/ranking, o anúncio sai na hora em que a fila anda.
+  function advanceWithoutScreen() {
+    onAnnounceNext?.()
+    onFinished?.()
+  }
+
+  function stay(close: () => void) {
+    close()
+    onCancelAnnounce?.()
   }
 
   function next() {
@@ -150,15 +171,24 @@ export function Preview({
         <FeedbackBadge key={scoring.feedback.id} label={scoring.feedback.label} />
       )}
       {scored?.videoId === item.videoId && (
-        <ScoreFlow result={scored.result} onNext={next} onClose={() => setScored(null)} />
+        <ScoreFlow
+          result={scored.result}
+          onNext={next}
+          onClose={() => stay(() => setScored(null))}
+          onRanking={onAnnounceNext}
+        />
       )}
       {ending?.videoId === item.videoId && (
         <EndScreen
           participantId={item.participantId}
           message={ending.message}
           onNext={next}
-          onClose={() => setEnding(null)}
+          onClose={() => stay(() => setEnding(null))}
         />
+      )}
+      {/* Nas telas de nota/ranking, o canto do QR Code mostra quem vem depois. */}
+      {nextItem && (scored?.videoId === item.videoId || ending?.videoId === item.videoId) && (
+        <NextUpCorner item={nextItem} className="absolute top-[2vh] right-[2vh] z-50" />
       )}
       {track.cover_url && !videoUrl && (
         <img src={track.cover_url} alt="" className="absolute inset-0 h-full w-full object-cover" />
@@ -215,12 +245,13 @@ export function Preview({
               fullscreen={fullscreen}
               controls={showControls}
               gainDb={playerGainDb}
-              onEnded={() =>
+              onEnded={() => {
                 setEnding((prev) => ({
                   videoId: item.videoId,
                   message: pickPhrase(prev?.message ?? null),
                 }))
-              }
+                onAnnounceNext?.() // vídeo de karaokê: sem ranking, anuncia na tela final
+              }}
               onPlay={() => setEnding(null)}
             />
           </div>

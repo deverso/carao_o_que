@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import time
 from typing import Any
 
 import httpx
@@ -18,6 +19,7 @@ from app.models import (
     LyricsOptions,
     LyricsSource,
     LyricsSourceInfo,
+    LyricsStatus,
     LyricWord,
     TrackMetadata,
 )
@@ -75,6 +77,9 @@ MATCH_FILE = "lyrics_match.json"
 MATCH_VERSION = 1
 # Quantas letras sincronizadas (as de duração mais próxima) entram na comparação.
 MATCH_CANDIDATES = 3
+
+# Com o LRCLIB fora, quanto esperar para a fila tentar buscar a letra de novo.
+PREFETCH_RETRY_S = 60.0
 
 # Até quantos segundos de diferença para o vídeo uma letra conta como "Melhor escolha".
 BEST_DELTA_S = 5.0
@@ -184,6 +189,42 @@ class LyricsService:
         self.client = client
         self.vocals = vocals
         self.alignment = alignment
+        # Busca da letra em segundo plano para a fila saber se a música tem letra.
+        self._prefetching: set[str] = set()
+        self._retry_at: dict[str, float] = {}
+        self._tasks: set[asyncio.Task[None]] = set()
+
+    def status(self, video_id: str, meta: TrackMetadata) -> LyricsStatus:
+        """Se a faixa pronta tem letra. Sem letra em cache, dispara a busca (uma por vez, e
+        de novo só depois de PREFETCH_RETRY_S se o LRCLIB estava fora) e responde "pending"."""
+        if meta.kind == "video":
+            return "not_needed"
+        cached = self._load_cached(video_id)
+        if cached is None:
+            self._schedule_prefetch(video_id, meta)
+            return "pending"
+        return "found" if any(line.text.strip() for line in cached.lines) else "missing"
+
+    def _schedule_prefetch(self, video_id: str, meta: TrackMetadata) -> None:
+        if video_id in self._prefetching or time.monotonic() < self._retry_at.get(video_id, 0):
+            return
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:  # chamado fora do servidor: fica para a próxima consulta
+            return
+        self._prefetching.add(video_id)
+        task = loop.create_task(self._prefetch(video_id, meta))
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def _prefetch(self, video_id: str, meta: TrackMetadata) -> None:
+        try:
+            await self._get(video_id, meta, refresh=False)
+        except Exception:  # noqa: BLE001 - a fila segue tratando como "pending"
+            log.exception("%s: busca da letra para a fila falhou", video_id)
+        finally:
+            self._prefetching.discard(video_id)
+            self._retry_at[video_id] = time.monotonic() + PREFETCH_RETRY_S
 
     def _enrich(self, lyrics: Lyrics) -> Lyrics:
         """Acrescenta offset automático e tempos por palavra (não gravados no lyrics.json)."""
@@ -418,9 +459,15 @@ class LyricsService:
         self.cache.write_json(video_id, LYRICS_FILE, lyrics.model_dump(mode="json"))
         return await self.with_auto_offset(lyrics)
 
-    async def options(self, video_id: str, meta: TrackMetadata) -> LyricsOptions:
-        """Letras disponíveis no LRCLIB, melhores primeiro, marcando a em uso."""
-        artist, title = guess_artist_title(meta)
+    async def options(
+        self, video_id: str, meta: TrackMetadata, query_override: str | None = None
+    ) -> LyricsOptions:
+        """Letras disponíveis no LRCLIB, melhores primeiro, marcando a em uso.
+
+        `query_override` é a pesquisa digitada pela pessoa (outro título/artista), usada no
+        lugar do que foi deduzido do vídeo."""
+        custom = (query_override or "").strip()
+        artist, title = (None, custom) if custom else guess_artist_title(meta)
         query = f"{artist} {title}" if artist else title
         current = self._load_cached(video_id)
         selected_id = current.source_info.lrclib_id if current and current.source_info else None

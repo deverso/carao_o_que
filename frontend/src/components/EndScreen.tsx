@@ -1,25 +1,8 @@
-import { useEffect, useState } from 'react'
-import { getParticipant } from '../api/client'
-import type { Participant } from '../api/types'
+import { useParticipantProfile } from '../participant/useParticipantProfile'
 import { TimerBar } from './TimerBar'
 
 /** Tempo da tela final do vídeo de karaokê antes da próxima música. */
 export const SHOW_END_MS = 15000
-
-function useParticipant(id: string | undefined): Participant | null {
-  const [state, setState] = useState<{ id: string; participant: Participant } | null>(null)
-  useEffect(() => {
-    if (!id) return
-    const controller = new AbortController()
-    getParticipant(id, controller.signal)
-      .then((participant) => setState({ id, participant }))
-      .catch(() => {
-        // Perfil apagado ou backend fora: a tela final aparece sem nome e foto.
-      })
-    return () => controller.abort()
-  }, [id])
-  return id && state?.id === id ? state.participant : null
-}
 
 /** Tela do fim da música: quem cantou e o veredito (por enquanto, a frase sem nota). */
 export function EndScreen({
@@ -33,7 +16,7 @@ export function EndScreen({
   onNext: () => void
   onClose: () => void
 }) {
-  const participant = useParticipant(participantId)
+  const participant = useParticipantProfile(participantId)
   return (
     <div
       role="dialog"

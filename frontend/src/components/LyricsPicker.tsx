@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { chooseLyrics, getLyricsOptions } from '../api/client'
 import type { LyricsOptions } from '../api/types'
 import { formatDuration } from '../lib/format'
@@ -24,11 +24,14 @@ export function LyricsPicker({ videoId, ready, onChosen }: Props) {
   const [error, setError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<number | null>(null)
   const [reload, setReload] = useState(0)
+  // Pesquisa digitada pela pessoa (null: a que o backend deduz do vídeo).
+  const [query, setQuery] = useState<string | null>(null)
+  const [draft, setDraft] = useState('')
 
   useEffect(() => {
     if (!ready) return
     const controller = new AbortController()
-    getLyricsOptions(videoId, controller.signal)
+    getLyricsOptions(videoId, controller.signal, query ?? undefined)
       .then((options) => {
         setData(options)
         setError(null)
@@ -37,7 +40,16 @@ export function LyricsPicker({ videoId, ready, onChosen }: Props) {
         if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err))
       })
     return () => controller.abort()
-  }, [videoId, ready, reload])
+  }, [videoId, ready, reload, query])
+
+  function search(event: FormEvent) {
+    event.preventDefault()
+    const text = draft.trim()
+    if (!text) return
+    setData(null)
+    setError(null)
+    setQuery(text)
+  }
 
   async function choose(lrclibId: number) {
     setBusyId(lrclibId)
@@ -53,17 +65,59 @@ export function LyricsPicker({ videoId, ready, onChosen }: Props) {
   }
 
   if (!ready) return <p className="text-xs text-neutral-400">Lendo dados do vídeo…</p>
-  if (error) return <p className="text-xs text-red-300">Erro ao buscar letras: {error}</p>
-  if (!data) return <p className="text-xs text-neutral-400">Buscando letras…</p>
-  if (data.error) return <p className="text-xs text-red-300">{data.error}</p>
-  if (data.options.length === 0) {
-    return (
+
+  // Pesquisa livre (título e/ou artista): para quando o LRCLIB não achou pelo vídeo.
+  const searchForm = (
+    <form onSubmit={search} className="flex gap-1">
+      <input
+        type="search"
+        aria-label="Pesquisar letra"
+        placeholder="Artista e nome da música"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        maxLength={200}
+        className="min-w-0 flex-1 rounded border border-neutral-700 bg-neutral-950 px-2 py-1 text-xs"
+      />
+      <button
+        type="submit"
+        disabled={!draft.trim()}
+        className="shrink-0 rounded bg-neutral-800 px-2 py-1 text-xs text-pink-300 hover:bg-neutral-700 disabled:opacity-40"
+      >
+        Pesquisar
+      </button>
+    </form>
+  )
+
+  let body
+  if (error) body = <p className="text-xs text-red-300">Erro ao buscar letras: {error}</p>
+  else if (!data) body = <p className="text-xs text-neutral-400">Buscando letras…</p>
+  else if (data.error) body = <p className="text-xs text-red-300">{data.error}</p>
+  else if (data.options.length === 0)
+    body = (
       <p className="text-xs text-neutral-400">
-        Nenhuma letra encontrada para “{data.query}”. Dá para colar a letra no player.
+        Nenhuma letra encontrada para “{data.query}”. Pesquise com outro nome ou artista (ou cole a
+        letra no player).
       </p>
     )
-  }
+  else body = <OptionList data={data} busyId={busyId} onChoose={(id) => void choose(id)} />
 
+  return (
+    <div className="flex flex-col gap-2">
+      {searchForm}
+      {body}
+    </div>
+  )
+}
+
+function OptionList({
+  data,
+  busyId,
+  onChoose,
+}: {
+  data: LyricsOptions
+  busyId: number | null
+  onChoose: (lrclibId: number) => void
+}) {
   const videoDuration = formatDuration(data.video_duration_s)
   return (
     <div className="flex flex-col gap-1">
@@ -118,7 +172,7 @@ export function LyricsPicker({ videoId, ready, onChosen }: Props) {
                 <button
                   type="button"
                   disabled={busyId !== null || option.lrclib_id === null}
-                  onClick={() => option.lrclib_id !== null && void choose(option.lrclib_id)}
+                  onClick={() => option.lrclib_id !== null && onChoose(option.lrclib_id)}
                   className="shrink-0 rounded px-2 py-1 text-pink-300 hover:bg-neutral-800 disabled:opacity-40"
                 >
                   {busyId === option.lrclib_id ? 'Trocando…' : 'Usar esta'}
